@@ -1,0 +1,20 @@
+workflows:
+  gorilla-glass:
+    name: Gorilla Glass — unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      groups:
+        - ipa_input
+    scripts:
+      - name: Fetch exact input IPA
+        script: python3 scripts/fetch_ipa.py
+      - name: Compile arm64 UIKit module and run checks
+        script: bash scripts/build.sh
+      - name: Package unsigned IPA
+        script: python3 scripts/package_ipa.py --ipa build/base.ipa
+    artifacts:
+      - build/GorillaGlass.dylib
+      - build/TikTok-GorillaGlass-unsigned.ipa
+      - build/TikTok-GorillaGlass-unsigned.json

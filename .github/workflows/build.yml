@@ -1,0 +1,29 @@
+name: Build Gorilla Glass unsigned IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch exact input IPA
+        env:
+          BASE_IPA_URL: ${{ secrets.BASE_IPA_URL }}
+        run: python3 scripts/fetch_ipa.py
+      - name: Compile arm64 UIKit module and run checks
+        run: bash scripts/build.sh
+      - name: Package unsigned IPA
+        run: python3 scripts/package_ipa.py --ipa build/base.ipa
+      - name: Save module, unsigned IPA and integrity report
+        uses: actions/upload-artifact@v4
+        with:
+          name: GorillaGlass-34.1.0-unsigned
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/GorillaGlass.dylib
+            build/TikTok-GorillaGlass-unsigned.ipa
+            build/TikTok-GorillaGlass-unsigned.json
