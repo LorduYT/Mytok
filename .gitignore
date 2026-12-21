@@ -1,7 +1,0 @@
-build/
-__pycache__/
-*.pyc
-*.ipa
-*.p12
-*.mobileprovision
-.DS_Store
