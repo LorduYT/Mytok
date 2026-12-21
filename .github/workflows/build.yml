@@ -1,0 +1,37 @@
+name: WALLTOK 8.2 — Xcode IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 1. Restore bundled TikTok IPA
+        run: python3 scripts/restore_input.py
+      - name: 2. Compile and link interface module
+        run: python3 scripts/run_build.py
+      - name: 3. Create Mytok-unsigned.ipa
+        run: python3 scripts/package_ipa.py --ipa build/base.ipa --output build/Mytok-unsigned.ipa
+      - name: 4. Confirm final IPA artifact exists
+        run: python3 scripts/confirm_ipa.py
+      - name: Save finished unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mytok-unsigned-IPA
+          if-no-files-found: error
+          path: |
+            build/Mytok-unsigned.ipa
+            build/Mytok-unsigned.json
+      - name: Save compiler report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-diagnostic
+          if-no-files-found: warn
+          path: |
+            build/build-diagnostic.txt
+            build/build-diagnostic.json
+            build/module-signing-report.txt

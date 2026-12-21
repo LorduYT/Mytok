@@ -1,0 +1,43 @@
+[
+  {
+    "label": "old",
+    "command": [
+      "C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\tooling\\rcodesign-0.29.0\\apple-codesign-0.29.0-x86_64-pc-windows-msvc\\rcodesign.exe",
+      "sign",
+      "--config-file",
+      "/dev/null",
+      "C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\Walltok-v8.dylib",
+      "C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\codesign-checks-v8.1\\old-adhoc-test.dylib"
+    ],
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "signing C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\Walltok-v8.dylib to C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\codesign-checks-v8.1\\old-adhoc-test.dylib\nsigning C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\Walltok-v8.dylib as a Mach-O binary\nsetting binary identifier to Walltok-v8\nparsing Mach-O\nError: insufficient room to write code signature load command\n"
+  },
+  {
+    "label": "fixed",
+    "command": [
+      "C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\tooling\\rcodesign-0.29.0\\apple-codesign-0.29.0-x86_64-pc-windows-msvc\\rcodesign.exe",
+      "sign",
+      "--config-file",
+      "/dev/null",
+      "C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\Walltok-v8.1-signable.dylib",
+      "C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\codesign-checks-v8.1\\fixed-adhoc-test.dylib"
+    ],
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "signing C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\Walltok-v8.1-signable.dylib to C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\codesign-checks-v8.1\\fixed-adhoc-test.dylib\nsigning C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\Walltok-v8.1-signable.dylib as a Mach-O binary\nsetting binary identifier to Walltok-v8.1-signable\nparsing Mach-O\nwriting Mach-O to C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\codesign-checks-v8.1\\fixed-adhoc-test.dylib\n"
+  },
+  {
+    "label": "verify-fixed",
+    "command": [
+      "C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\tooling\\rcodesign-0.29.0\\apple-codesign-0.29.0-x86_64-pc-windows-msvc\\rcodesign.exe",
+      "verify",
+      "--config-file",
+      "/dev/null",
+      "C:\\Users\\admin\\Documents\\Codex\\2026-12-21\\files-pasted-by-the-user-about\\work\\codesign-checks-v8.1\\fixed-adhoc-test.dylib"
+    ],
+    "exit_code": 1,
+    "stdout": "CMS error: missing further values (at position 0)\n",
+    "stderr": "(the verify command is known to be buggy and gives misleading results; we highly recommend using Apple's tooling until this message is removed)\nError: problems reported during verification\n"
+  }
+]
