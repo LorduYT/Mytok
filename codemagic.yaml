@@ -1,60 +1,22 @@
 workflows:
-  build-diagnostics:
-    name: MYTOK v6.1 — compiler report
-    instance_type: mac_mini_m2
-    max_build_duration: 20
-    environment:
-      xcode: latest
-    scripts:
-      - name: Collect compiler and test output
-        script: python3 scripts/run_build.py --report-only
-    artifacts:
-      - build/build-diagnostic.txt
-      - build/build-diagnostic.json
-  module-only:
-    name: MYTOK v6.1 — module only
-    instance_type: mac_mini_m2
-    max_build_duration: 20
-    environment:
-      xcode: latest
-    scripts:
-      - name: Compile module and run checks
-        script: python3 scripts/run_build.py
-    artifacts:
-      - build/build-diagnostic.txt
-      - build/build-diagnostic.json
-      - build/GorillaGlass.dylib
-  gorilla-glass:
-    name: MYTOK v6.1 — IPA
+  build-ipa:
+    name: MYTOK 7 — СОБРАТЬ IPA
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
       xcode: latest
-      groups:
-        - ipa_input
     scripts:
-      - name: Compile arm64 UIKit module and run checks
+      - name: 1. Restore bundled TikTok IPA
+        script: python3 scripts/restore_input.py
+      - name: 2. Compile and link interface module
         script: python3 scripts/run_build.py
-      - name: Fetch exact input IPA
-        script: python3 scripts/fetch_ipa.py
-      - name: Package unsigned IPA
-        script: python3 scripts/package_ipa.py --ipa build/base.ipa
+      - name: 3. Create Mytok-unsigned.ipa
+        script: python3 scripts/package_ipa.py --ipa build/base.ipa --output build/Mytok-unsigned.ipa
+      - name: 4. Confirm final IPA artifact exists
+        script: python3 scripts/confirm_ipa.py
     artifacts:
+      - build/Mytok-unsigned.ipa
+      - build/Mytok-unsigned.json
+      - build/GorillaGlass.dylib
       - build/build-diagnostic.txt
       - build/build-diagnostic.json
-      - build/input-diagnostic.txt
-      - build/GorillaGlass.dylib
-      - build/TikTok-GorillaGlass-unsigned.ipa
-      - build/TikTok-GorillaGlass-unsigned.json
-  input-diagnostics:
-    name: MYTOK v6.1 — input report
-    instance_type: mac_mini_m2
-    max_build_duration: 10
-    environment:
-      groups:
-        - ipa_input
-    scripts:
-      - name: Collect input diagnosis
-        script: python3 scripts/diagnose_input.py
-    artifacts:
-      - build/input-diagnostic.txt

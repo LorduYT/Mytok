@@ -1,6 +1,6 @@
-# Gorilla Glass v4 для TikTok DARK 34.1.0
+# MYTOK 7 — полный проект сборки IPA
 
-Исходники модуля интерфейса и локальной приватности для предоставленного IPA, сборка 341018. Это собственный UIKit-код; исходный IPA в архив не включён. Модуль не требует jailbreak, но полученный IPA необходимо полностью переподписать для установки.
+Полный проект для предоставленного TikTok DARK 34.1.0, сборка 341018. Исходный IPA включён в папку input/base/ в виде 12 частей по максимум 20 МиБ. Ссылка BASE_IPA_URL, отдельная загрузка IPA и секреты для сборки не нужны. Модуль не требует jailbreak, но полученный IPA необходимо полностью переподписать перед установкой.
 
 ## Что изменено
 
@@ -40,41 +40,37 @@
 
 Все смещения и прототипы игры не угадываются. Для интеграции используются проверенные имена из предоставленного IPA с дополнительной проверкой классов и сигнатур в runtime. Исходные бинарники проверяются по измеренным хешам в config/build.json.
 
-## Сборка в Codemagic
+## Сборка в Codemagic — один workflow
 
-Загрузить содержимое папки GorillaGlass в корень репозитория, включая codemagic.yaml и скрытую папку .github.
+1. Распаковать Mytok-7-FULL-IPA-project.zip.
+2. Обновить содержимое корня репозитория распакованными файлами. Обязательно загрузить всю папку input/base/, включая manifest.json и 12 бинарных частей. ZIP как один файл проекта не подходит: Codemagic не распаковывает его автоматически.
+3. Выбрать обновлённую ветку и единственный workflow `build-ipa`, отображаемое имя **MYTOK 7 — СОБРАТЬ IPA**.
+4. После успешного завершения скачать **Mytok-unsigned.ipa** из Artifacts.
 
-В Codemagic доступны четыре workflow:
+Внутри workflow ровно четыре шага: восстановление исходного IPA, компиляция/линковка модуля, создание изменённого IPA и подтверждение готового артефакта. Диагностических workflow в этой конфигурации больше нет. Успех требует существования готового IPA с правильным хешем и встроенным модулем. Отключение тестов, игнорирование ошибок и --report-only не используются.
 
-1. `module-only` — компилирует dylib без исходного IPA, ссылки и группы переменных. Подходит для первой проверки облачной компиляции. Артефакт: GorillaGlass.dylib.
-2. `input-diagnostics` — только получение и проверка входного IPA. Артефакт input-diagnostic.txt содержит конкретную ошибку без секретной ссылки. Успех этого workflow означает создание отчёта, а не успешную проверку IPA или сборку приложения.
-3. `gorilla-glass` — компиляция модуля, получение исходного файла и упаковка изменённого IPA.
-4. `build-diagnostics` — компиляция и проверки с сохранением полного вывода в `build-diagnostic.txt` и краткого статуса в `build-diagnostic.json`. Нужен при падении компиляции, если подробный лог открыть невозможно. Группа ipa_input и ссылка на IPA для него не нужны. Его успешный статус означает только сохранение отчёта, а состояние компиляции записано внутри как Build status: OK/FAILED.
+Для этой версии не требуется создавать BASE_IPA_URL или группу ipa_input. Часть не загружена или повреждена — восстановление останавливается с конкретным именем файла.
 
-Если уведомление содержит только `Compile arm64 UIKit module and run checks exited with status code 1`, оно не раскрывает причину. Обновить файлы репозитория из v5, выбрать `build-diagnostics`, запустить и скачать `build-diagnostic.txt` из Artifacts. Отчёт включает версии Xcode/Python/Clang, последний этап, полный вывод компиляции/линковки/тестов и код выхода. Скрипт не выгружает переменные окружения и не вызывает загрузку IPA. Обычные workflow module-only/gorilla-glass сохраняют настоящий код ошибки; диагностический workflow не выдаёт провал сборки за готовый модуль.
+Каждая бинарная часть не больше 20 МиБ, что укладывается в [лимит загрузки GitHub через браузер 25 МиБ на файл](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository). Части нельзя открывать в текстовом редакторе или заменять Git LFS pointer-файлами.
 
-Для второго и третьего workflow создать в настройках приложения Environment variables переменную BASE_IPA_URL с прямой HTTPS-ссылкой на исходный IPA, без кавычек, в группе ipa_input. У группы должен быть доступ к этому приложению. Нужен сам файл без браузерной авторизации, не страница скачивания. См. [переменные Codemagic](https://docs.codemagic.io/building/environment-variable-groups/).
-
-Ожидается исходный предоставленный файл с SHA-256 `5275054595aad1053c18998eaeaa989ff78557eab3ea4918577b94ae09165fcc`. Другой файл или переподписанная копия не пройдут проверку.
-
-При недоступности подробного лога запустить input-diagnostics и скачать текстовый артефакт. MISSING_INPUT означает отсутствие переменной, HTML_PAGE/NOT_IPA — страницу вместо файла, HASH_MISMATCH — другой файл, HTTP 403/404 — отказ доступа/отсутствие файла. Содержимое BASE_IPA_URL в отчёт не записывается.
+Если в Codemagic по-прежнему виден только шаг Collect compiler and test output, запущена старая ветка/конфигурация. В новой конфигурации первый шаг называется **1. Restore bundled TikTok IPA**.
 
 ## GitHub Actions
 
-В репозитории добавить Actions secret BASE_IPA_URL. Запустить workflow Build Gorilla Glass unsigned IPA вручную. История действий и артефакты находятся во вкладке Actions. Диагностический текст сохраняется отдельным артефактом даже после ошибки получения IPA.
-
-Используются actions/checkout@v4 и actions/upload-artifact@v4. Образ macos-15, системный Xcode; версия компилятора отображается в логе. См. [синтаксис workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).
+В исходниках также есть один workflow **MYTOK 7 — build IPA**. Он выполняет те же четыре шага и сохраняет артефакт Mytok-unsigned-IPA. BASE_IPA_URL не нужен, так как исходник уже в input/base/. Используются actions/checkout@v4 и actions/upload-artifact@v4.
 
 ## Ручная сборка на macOS
 
 Требуются Xcode с iPhoneOS SDK и Python 3.9+. Сторонних зависимостей модуля нет: UIKit, Foundation, CoreGraphics, QuartzCore, LocalAuthentication.
 
 ```bash
-bash scripts/build.sh
-python3 scripts/package_ipa.py --ipa '/absolute/path/TikTok - [v34.1.0]DARK.ipa'
+python3 scripts/restore_input.py
+python3 scripts/run_build.py
+python3 scripts/package_ipa.py --ipa build/base.ipa --output build/Mytok-unsigned.ipa
+python3 scripts/confirm_ipa.py
 ```
 
-Артефакты: build/GorillaGlass.dylib, build/TikTok-GorillaGlass-unsigned.ipa и JSON-отчёт. Выходной IPA требует обычной подписи всего вложенного кода перед установкой. Сертификаты и provisioning profiles в проект не входят. Скрипт не перезаписывает существующий выходной IPA/отчёт.
+Артефакты: build/Mytok-unsigned.ipa, build/Mytok-unsigned.json, build/GorillaGlass.dylib и отчёт компиляции. Выходной IPA требует обычной подписи всего вложенного кода перед установкой. Сертификаты и provisioning profiles в проект не входят. Скрипт не перезаписывает существующий выходной IPA/отчёт.
 
 ## Проверка на iPhone
 

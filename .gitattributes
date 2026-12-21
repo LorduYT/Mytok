@@ -4,3 +4,4 @@
 *.h text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
+input/base/base.ipa.part* binary

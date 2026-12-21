@@ -30,7 +30,7 @@ def run(command, root, report_only=False):
     state = "OK" if status == 0 else "FAILED"
     header = ("Gorilla Glass module build diagnostic\nBuild status: " + state +
               "\nProcess exit code: " + str(status) + "\nLast stage: " + stage +
-              "\nThis report does not verify behavior on an iPhone. No IPA was packaged by this runner.\n\n")
+              "\nScope: module compilation and checks. The full workflow packages Mytok-unsigned.ipa in a separate next step. Device behavior is not tested.\n\n")
     report = destination / "build-diagnostic.txt"
     report.write_text(header + output, encoding="utf-8")
     (destination / "build-diagnostic.json").write_text(json.dumps({

@@ -1,40 +1,31 @@
-name: MYTOK v6.1 — build unsigned IPA
+name: MYTOK 7 — build IPA
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
+  build-ipa:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Compile arm64 UIKit module and run checks
+      - name: 1. Restore bundled TikTok IPA
+        run: python3 scripts/restore_input.py
+      - name: 2. Compile and link interface module
         run: python3 scripts/run_build.py
-      - name: Fetch exact input IPA
-        env:
-          BASE_IPA_URL: ${{ secrets.BASE_IPA_URL }}
-        run: python3 scripts/fetch_ipa.py
-      - name: Package unsigned IPA
-        run: python3 scripts/package_ipa.py --ipa build/base.ipa
-      - name: Save module, unsigned IPA and integrity report
+      - name: 3. Create Mytok-unsigned.ipa
+        run: python3 scripts/package_ipa.py --ipa build/base.ipa --output build/Mytok-unsigned.ipa
+      - name: 4. Confirm final IPA artifact exists
+        run: python3 scripts/confirm_ipa.py
+      - name: Save finished unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: GorillaGlass-34.1.0-unsigned
+          name: Mytok-unsigned-IPA
           if-no-files-found: error
-          retention-days: 7
           path: |
-            build/GorillaGlass.dylib
-            build/TikTok-GorillaGlass-unsigned.ipa
-            build/TikTok-GorillaGlass-unsigned.json
-      - name: Save input diagnostic report even after failure
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: input-diagnostic
-          if-no-files-found: warn
-          path: build/input-diagnostic.txt
-      - name: Save compiler report even after failure
+            build/Mytok-unsigned.ipa
+            build/Mytok-unsigned.json
+      - name: Save compiler report
         if: always()
         uses: actions/upload-artifact@v4
         with:
