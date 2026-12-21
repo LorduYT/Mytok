@@ -1,4 +1,4 @@
-name: Build Gorilla Glass unsigned IPA
+name: MYTOK v6.1 — build unsigned IPA
 on:
   workflow_dispatch:
 permissions:

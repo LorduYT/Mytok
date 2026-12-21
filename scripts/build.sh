@@ -4,6 +4,10 @@ cd "$(dirname "$0")/.."
 stage="host check"
 trap 'status=$?; printf "\nBUILD_FAILED: stage=%s exit=%s\n" "$stage" "$status" >&2' ERR
 printf '\nBUILD_STAGE: %s\n' "$stage"
+if [[ -f SOURCE_VERSION.txt ]]; then
+  printf 'SOURCE_REVISION: '
+  cat SOURCE_VERSION.txt
+fi
 if [[ "$(uname -s)" != Darwin ]]; then
   echo 'This build requires macOS and the Xcode iPhoneOS SDK.' >&2
   exit 2

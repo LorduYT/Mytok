@@ -1,0 +1,94 @@
+Gorilla Glass module build diagnostic
+Build status: OK
+Process exit code: 0
+Last stage: Mach-O module structure check
+This report does not verify behavior on an iPhone. No IPA was packaged by this runner.
+
+
+BUILD_STAGE: host check
+
+BUILD_STAGE: Xcode and SDK discovery
+Xcode 27.2
+Build version 27B52
+Python 3.12.7
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+InstalledDir: /Applications/Xcode-27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+
+BUILD_STAGE: compile GGConfig.m
+
+BUILD_STAGE: compile GGTheme.m
+
+BUILD_STAGE: compile GGSettings.m
+
+BUILD_STAGE: compile GGEntry.m
+
+BUILD_STAGE: compile GGPrivacy.m
+
+BUILD_STAGE: compile GGNativeBridge.m
+
+BUILD_STAGE: link GorillaGlass.dylib
+
+BUILD_STAGE: inspect linked dependencies
+build/GorillaGlass.dylib:
+	@rpath/GorillaGlass.dylib (compatibility version 0.0.0, current version 0.0.0)
+	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 9127.1.13)
+	/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 300.0.0, current version 5027.1.8)
+	/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics (compatibility version 64.0.0, current version 2050.1.6)
+	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1223.10.19)
+	/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication (compatibility version 1.0.0, current version 2319.42.1)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)
+	/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation (compatibility version 150.0.0, current version 5027.1.8)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+
+BUILD_STAGE: Python isolated tests
+test_build_failure_is_preserved_and_report_contains_error_and_stage (test_build_runner.BuildRunnerTests.test_build_failure_is_preserved_and_report_contains_error_and_stage) ... ok
+test_missing_executable_creates_failure_report (test_build_runner.BuildRunnerTests.test_missing_executable_creates_failure_report) ... ok
+test_report_only_does_not_claim_build_success (test_build_runner.BuildRunnerTests.test_report_only_does_not_claim_build_success) ... ok
+test_success_is_saved (test_build_runner.BuildRunnerTests.test_success_is_saved) ... ok
+test_diagnostic_workflow_collects_failure_without_claiming_a_build (test_fetch.FetchTests.test_diagnostic_workflow_collects_failure_without_claiming_a_build) ... ok
+test_existing_file_is_preserved (test_fetch.FetchTests.test_existing_file_is_preserved) ... ok
+test_html_response (test_fetch.FetchTests.test_html_response) ... ok
+test_http_and_unexpected_errors_do_not_leak_url (test_fetch.FetchTests.test_http_and_unexpected_errors_do_not_leak_url) ... ok
+test_invalid_or_quoted_url (test_fetch.FetchTests.test_invalid_or_quoted_url) ... ok
+test_missing_input_creates_downloadable_report_and_still_fails_build (test_fetch.FetchTests.test_missing_input_creates_downloadable_report_and_still_fails_build) ... ok
+test_missing_local_file (test_fetch.FetchTests.test_missing_local_file) ... ok
+test_missing_variable (test_fetch.FetchTests.test_missing_variable) ... ok
+test_non_zip_response (test_fetch.FetchTests.test_non_zip_response) ... ok
+test_valid_download_with_whitespace (test_fetch.FetchTests.test_valid_download_with_whitespace) ... ok
+test_valid_local_file (test_fetch.FetchTests.test_valid_local_file) ... ok
+test_wrong_hash (test_fetch.FetchTests.test_wrong_hash) ... ok
+test_accepts_regular_members (test_packaging.ArchiveTests.test_accepts_regular_members) ... ok
+test_rejects_unsafe_member_names (test_packaging.ArchiveTests.test_rejects_unsafe_member_names) ... ok
+test_insertion_preserves_file_length_and_section_bytes (test_packaging.InjectionTests.test_insertion_preserves_file_length_and_section_bytes) ... ok
+test_rejects_bad_command_size (test_packaging.InjectionTests.test_rejects_bad_command_size) ... ok
+test_rejects_duplicate_injection (test_packaging.InjectionTests.test_rejects_duplicate_injection) ... ok
+test_rejects_encrypted_executable (test_packaging.InjectionTests.test_rejects_encrypted_executable) ... ok
+test_rejects_insufficient_padding (test_packaging.InjectionTests.test_rejects_insufficient_padding) ... ok
+test_rejects_invalid_library_path (test_packaging.InjectionTests.test_rejects_invalid_library_path) ... ok
+test_rejects_nonzero_padding (test_packaging.InjectionTests.test_rejects_nonzero_padding) ... ok
+test_rejects_section_outside_file (test_packaging.InjectionTests.test_rejects_section_outside_file) ... ok
+test_rejects_truncated_headers (test_packaging.InjectionTests.test_rejects_truncated_headers) ... ok
+test_accepts_expected_module_id (test_packaging.ModuleTests.test_accepts_expected_module_id) ... ok
+test_rejects_executable_as_module (test_packaging.ModuleTests.test_rejects_executable_as_module) ... ok
+test_complete_synthetic_package_and_report (test_packaging.PackageTests.test_complete_synthetic_package_and_report) ... ok
+test_existing_face_id_purpose_string_is_preserved (test_packaging.PackageTests.test_existing_face_id_purpose_string_is_preserved) ... ok
+test_hash_mismatch_leaves_no_output (test_packaging.PackageTests.test_hash_mismatch_leaves_no_output) ... ok
+test_refuses_to_overwrite_an_existing_output (test_packaging.PackageTests.test_refuses_to_overwrite_an_existing_output) ... ok
+
+----------------------------------------------------------------------
+Ran 33 tests in 0.067s
+
+OK
+Input IPA downloaded/copied and SHA-256 verified. URL is not logged.
+Input IPA downloaded/copied and SHA-256 verified. URL is not logged.
+Created unsigned package: /var/folders/w2/rrf5p87d1bbfyphxc7jdnyvh0000gn/T/tmpi3aupp4z/result.ipa
+Report: /var/folders/w2/rrf5p87d1bbfyphxc7jdnyvh0000gn/T/tmpi3aupp4z/result.json
+Created unsigned package: /var/folders/w2/rrf5p87d1bbfyphxc7jdnyvh0000gn/T/tmptwqji8sy/result.ipa
+Report: /var/folders/w2/rrf5p87d1bbfyphxc7jdnyvh0000gn/T/tmptwqji8sy/result.json
+
+BUILD_STAGE: Mach-O module structure check
+Module structure: arm64 dylib, expected install name. Runtime not tested.
+
+BUILD_OK: module compiled, linked and structurally checked; device behavior not tested.

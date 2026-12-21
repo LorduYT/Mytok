@@ -1,3 +1,11 @@
+# Переупаковка исходников 6.1
+
+Mytok_2_artifacts.zip подтвердил успешную облачную компиляцию шести файлов, линковку, все 33 теста и структурную проверку dylib, exit 0. На устройстве не проверено. Сам IPA диагностический workflow не упаковывал.
+
+UIKit-код не менялся. Для устранения путаницы обновления создан новый плоский ZIP: без внешней папки, с SOURCE_VERSION.txt, UPDATE.txt и именами workflow MYTOK v6.1. Сборочный отчёт печатает SOURCE_REVISION. Исправление -framework CoreGraphics включено. Bash syntax exit 0, YAML разобран успешно. Новые тесты не требуются: изменения относятся к метке версии и структуре архива.
+
+---
+
 # Исправление v6: отсутствующая зависимость CoreGraphics
 
 Из предоставленного Mytok_1_artifacts.zip прочитан полный отчёт сборки. Облако использовало Xcode 27.2 (27B52), Apple Clang 21.0.0, Python 3.12.7. Все шесть исходников прошли компиляцию. Сбой возник при линковке GorillaGlass.dylib: не найдены _CGRectEqualToRect, _CGRectGetHeight, _CGRectGetMinY, _CGRectGetWidth, _CGRectInset. Исходный отчёт сохранён в verification/cloud-link-failure-v5.txt.
