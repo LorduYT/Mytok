@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compile arm64 UIKit module and run checks
-        run: bash scripts/build.sh
+        run: python3 scripts/run_build.py
       - name: Fetch exact input IPA
         env:
           BASE_IPA_URL: ${{ secrets.BASE_IPA_URL }}
@@ -34,3 +34,12 @@ jobs:
           name: input-diagnostic
           if-no-files-found: warn
           path: build/input-diagnostic.txt
+      - name: Save compiler report even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-diagnostic
+          if-no-files-found: warn
+          path: |
+            build/build-diagnostic.txt
+            build/build-diagnostic.json
