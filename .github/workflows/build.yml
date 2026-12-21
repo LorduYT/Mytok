@@ -9,12 +9,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Compile arm64 UIKit module and run checks
+        run: bash scripts/build.sh
       - name: Fetch exact input IPA
         env:
           BASE_IPA_URL: ${{ secrets.BASE_IPA_URL }}
         run: python3 scripts/fetch_ipa.py
-      - name: Compile arm64 UIKit module and run checks
-        run: bash scripts/build.sh
       - name: Package unsigned IPA
         run: python3 scripts/package_ipa.py --ipa build/base.ipa
       - name: Save module, unsigned IPA and integrity report
@@ -27,3 +27,10 @@ jobs:
             build/GorillaGlass.dylib
             build/TikTok-GorillaGlass-unsigned.ipa
             build/TikTok-GorillaGlass-unsigned.json
+      - name: Save input diagnostic report even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-diagnostic
+          if-no-files-found: warn
+          path: build/input-diagnostic.txt

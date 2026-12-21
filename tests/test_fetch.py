@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import fetch_ipa
+import diagnose_input
 
 
 class Response(io.BytesIO):
@@ -29,6 +30,9 @@ class FetchTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = pathlib.Path(self.temp.name)
+        diagnostic = patch.object(fetch_ipa, "DIAGNOSTIC_PATH", self.root / "input-diagnostic.txt")
+        diagnostic.start()
+        self.addCleanup(diagnostic.stop)
         self.target = self.root / "build" / "base.ipa"
         self.config = self.root / "config.json"
         stream = io.BytesIO()
@@ -98,6 +102,23 @@ class FetchTests(unittest.TestCase):
                     self.assertEqual(fetch_ipa.main(), 1)
                 self.assertNotIn("DO_NOT_LOG", output.getvalue())
                 self.assertNotIn("example.invalid", output.getvalue())
+                report = fetch_ipa.DIAGNOSTIC_PATH.read_text(encoding="utf-8")
+                self.assertIn("Input status: FAILED", report)
+                self.assertNotIn("DO_NOT_LOG", report)
+                self.assertNotIn("example.invalid", report)
+
+    def test_missing_input_creates_downloadable_report_and_still_fails_build(self):
+        with patch.dict("os.environ", {}, clear=True), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(fetch_ipa.main(), 1)
+        self.assertIn("MISSING_INPUT", fetch_ipa.DIAGNOSTIC_PATH.read_text(encoding="utf-8"))
+
+    def test_diagnostic_workflow_collects_failure_without_claiming_a_build(self):
+        output = io.StringIO()
+        with patch.dict("os.environ", {}, clear=True), contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(diagnose_input.main(), 0)
+        self.assertIn("Input check: FAILED", output.getvalue())
+        self.assertIn("No module or modified IPA was built", output.getvalue())
+        self.assertIn("MISSING_INPUT", fetch_ipa.DIAGNOSTIC_PATH.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

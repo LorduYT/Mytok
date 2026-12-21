@@ -1,6 +1,7 @@
 #import "GGConfig.h"
 #import "GGTheme.h"
 #import "GGSettings.h"
+#import "GGPrivacy.h"
 #import <objc/runtime.h>
 #include <string.h>
 
@@ -17,6 +18,7 @@ static char GGWindowEntryKey;
     return YES;
 }
 - (void)held:(UILongPressGestureRecognizer *)gesture {
+    if (!GGFlag(@"gesture", YES)) return;
     if (gesture.state != UIGestureRecognizerStateBegan) return;
     UIViewController *top = self.window.rootViewController;
     for (NSUInteger i = 0; top && i < 20; ++i) {
@@ -53,7 +55,7 @@ static char GGWindowEntryKey;
         [window addGestureRecognizer:gesture];
         objc_setAssociatedObject(window, &GGWindowEntryKey, entry, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    [[GGTheme shared] applyToController:self];
+    [[GGTheme shared] controllerDidAppear:self];
     Class modern = NSClassFromString(@"TTKSettingsViewController");
     Class legacy = NSClassFromString(@"AWESettingsTableViewController");
     Class dark = NSClassFromString(@"DarkAppTikSettingsViewController");
@@ -99,6 +101,7 @@ __attribute__((constructor)) static void GGInitialize(void) {
             GGLog(@"Hook installation failed; prior steps rolled back");
             return;
         }
-        GGLog(@"Module loaded for 34.1.0 (341018); runtime UI verification required");
+        [[GGPrivacy shared] start];
+        GGLog(@"Gorilla Glass v4 loaded for 34.1.0 (341018); runtime UI verification required");
     });
 }

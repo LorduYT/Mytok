@@ -117,11 +117,13 @@ class ModuleTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
-    def create_fixture(self, directory):
+    def create_fixture(self, directory, face_id_description=None):
         root = pathlib.Path(directory)
         base, module, config = root / "fixture.ipa", root / "fixture.dylib", root / "config.json"
         info = {"CFBundleIdentifier": "test.synthetic", "CFBundleVersion": "1",
                 "CFBundleShortVersionString": "1.0", "CFBundleExecutable": "TikTok"}
+        if face_id_description is not None:
+            info["NSFaceIDUsageDescription"] = face_id_description
         binary = executable()
         with zipfile.ZipFile(base, "w") as archive:
             archive.writestr("Payload/TikTok.app/Info.plist", plistlib.dumps(info))
@@ -141,6 +143,7 @@ class PackageTests(unittest.TestCase):
             package(base, module, output, config)
             self.assertEqual(base.read_bytes(), before)
             with zipfile.ZipFile(output) as archive:
+                self.assertIn("NSFaceIDUsageDescription", plistlib.loads(archive.read("Payload/TikTok.app/Info.plist")))
                 self.assertEqual(archive.read("Payload/TikTok.app/keep.txt"), b"preserved resource")
                 self.assertEqual(archive.read("Payload/TikTok.app/Frameworks/GorillaGlass.dylib"), module.read_bytes())
                 self.assertEqual(len(load_commands(archive.read("Payload/TikTok.app/TikTok"))[0]), 2)
@@ -159,6 +162,15 @@ class PackageTests(unittest.TestCase):
                 package(base, module, output, config)
             self.assertFalse(output.exists())
             self.assertEqual(list(pathlib.Path(directory).glob(".gorilla-*")), [])
+
+    def test_existing_face_id_purpose_string_is_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base, module, config = self.create_fixture(directory, "Existing application purpose")
+            output = pathlib.Path(directory) / "result.ipa"
+            package(base, module, output, config)
+            with zipfile.ZipFile(output) as archive:
+                info = plistlib.loads(archive.read("Payload/TikTok.app/Info.plist"))
+                self.assertEqual(info["NSFaceIDUsageDescription"], "Existing application purpose")
 
     def test_refuses_to_overwrite_an_existing_output(self):
         with tempfile.TemporaryDirectory() as directory:

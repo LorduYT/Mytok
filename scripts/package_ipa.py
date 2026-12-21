@@ -134,11 +134,16 @@ def package(base, module, output, config_path):
             if module_name in archive.namelist():
                 raise ValueError("Input already contains GorillaGlass")
             modified = inject_load_command(archive.read(root + "TikTok"), config["load_path"])
+            if not isinstance(info.get("NSFaceIDUsageDescription"), str) or not info["NSFaceIDUsageDescription"].strip():
+                info["NSFaceIDUsageDescription"] = "Разблокировка TikTok через Face ID в Ghost Mode."
+            modified_plist = plistlib.dumps(info, fmt=plistlib.FMT_BINARY, sort_keys=False)
             with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as target:
                 for member in archive.infolist():
                     if "/_CodeSignature/" in member.filename:
                         continue
                     data = modified if member.filename == root + "TikTok" else archive.read(member)
+                    if member.filename == root + "Info.plist":
+                        data = modified_plist
                     target.writestr(member, data)
                 entry = zipfile.ZipInfo(module_name)
                 entry.compress_type = zipfile.ZIP_DEFLATED
@@ -150,6 +155,8 @@ def package(base, module, output, config_path):
                     raise ValueError("Output ZIP CRC validation failed")
                 if check.read(module_name) != library or check.read(root + "TikTok") != modified:
                     raise ValueError("Output readback mismatch")
+                if check.read(root + "Info.plist") != modified_plist:
+                    raise ValueError("Output Info.plist readback mismatch")
         os.replace(temporary, output)
     finally:
         if os.path.exists(temporary):

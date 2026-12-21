@@ -2,12 +2,13 @@
 #import "GGConfig.h"
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
+#include <math.h>
 
-static char GGOriginalBackgroundKey, GGBarSnapshotKey, GGNavSnapshotKey;
-static const NSInteger GGGlassTag = 1195853647;
+static char GGOriginalBackgroundKey, GGBarSnapshotKey, GGNavSnapshotKey, GGGlassViewKey, GGRevisionKey, GGScanTimeKey;
 
 @interface GGTheme ()
 @property(nonatomic, strong) NSHashTable<UIViewController *> *controllers;
+@property(nonatomic) NSUInteger revision;
 @end
 
 @implementation GGTheme
@@ -17,6 +18,9 @@ static const NSInteger GGGlassTag = 1195853647;
     dispatch_once(&once, ^{
         instance = [GGTheme new];
         instance.controllers = [NSHashTable weakObjectsHashTable];
+        instance.revision = 1;
+        [NSNotificationCenter.defaultCenter addObserver:instance selector:@selector(preferencesChanged:) name:GGThemeChangedNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:instance selector:@selector(preferencesChanged:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     });
     return instance;
 }
@@ -25,7 +29,7 @@ static const NSInteger GGGlassTag = 1195853647;
     if (!bar) return;
     if (@available(iOS 13.0, *)) {
         NSDictionary *saved = objc_getAssociatedObject(bar, &GGNavSnapshotKey);
-        if (GGEnabled() && saved) return;
+        if (GGEnabled() && saved && [objc_getAssociatedObject(bar, &GGRevisionKey) unsignedIntegerValue] == self.revision) return;
         if (GGEnabled() && !saved) {
             saved = @{
                 @"standard": [bar.standardAppearance copy],
@@ -45,6 +49,7 @@ static const NSInteger GGGlassTag = 1195853647;
             bar.standardAppearance = appearance;
             bar.compactAppearance = appearance;
             bar.scrollEdgeAppearance = appearance;
+            objc_setAssociatedObject(bar, &GGRevisionKey, @(self.revision), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         } else if (saved) {
             bar.standardAppearance = saved[@"standard"];
             bar.compactAppearance = saved[@"compact"] == NSNull.null ? nil : saved[@"compact"];
@@ -55,10 +60,11 @@ static const NSInteger GGGlassTag = 1195853647;
 }
 
 - (void)styleTabContainer:(UIView *)view {
-    UIVisualEffectView *glass = (UIVisualEffectView *)[view viewWithTag:GGGlassTag];
+    UIVisualEffectView *glass = objc_getAssociatedObject(view, &GGGlassViewKey);
     id background = objc_getAssociatedObject(view, &GGOriginalBackgroundKey);
     if (!GGEnabled()) {
         [glass removeFromSuperview];
+        objc_setAssociatedObject(view, &GGGlassViewKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (background) {
             view.backgroundColor = background == NSNull.null ? nil : background;
             objc_setAssociatedObject(view, &GGOriginalBackgroundKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -70,6 +76,8 @@ static const NSInteger GGGlassTag = 1195853647;
                 bar.backgroundImage = snapshot[@"background"] == NSNull.null ? nil : snapshot[@"background"];
                 bar.shadowImage = snapshot[@"shadow"] == NSNull.null ? nil : snapshot[@"shadow"];
                 bar.translucent = [snapshot[@"translucent"] boolValue];
+                if (@available(iOS 13.0, *)) bar.standardAppearance = snapshot[@"standard"];
+                if (@available(iOS 15.0, *)) bar.scrollEdgeAppearance = snapshot[@"scroll"] == NSNull.null ? nil : snapshot[@"scroll"];
                 objc_setAssociatedObject(view, &GGBarSnapshotKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
         }
@@ -82,21 +90,30 @@ static const NSInteger GGGlassTag = 1195853647;
     if ([view isKindOfClass:UITabBar.class]) {
         UITabBar *bar = (UITabBar *)view;
         if (!objc_getAssociatedObject(view, &GGBarSnapshotKey)) {
-            objc_setAssociatedObject(view, &GGBarSnapshotKey,
-                @{@"background": bar.backgroundImage ?: NSNull.null,
+            NSMutableDictionary *snapshot = [@{@"background": bar.backgroundImage ?: NSNull.null,
                   @"shadow": bar.shadowImage ?: NSNull.null,
-                  @"translucent": @(bar.translucent)}, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                  @"translucent": @(bar.translucent)} mutableCopy];
+            if (@available(iOS 13.0, *)) snapshot[@"standard"] = [bar.standardAppearance copy];
+            if (@available(iOS 15.0, *)) snapshot[@"scroll"] = bar.scrollEdgeAppearance ? [bar.scrollEdgeAppearance copy] : NSNull.null;
+            objc_setAssociatedObject(view, &GGBarSnapshotKey, snapshot, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            bar.backgroundImage = [UIImage new];
+            bar.shadowImage = [UIImage new];
+            bar.translucent = YES;
+            if (@available(iOS 13.0, *)) {
+                UITabBarAppearance *appearance = [bar.standardAppearance copy];
+                appearance.backgroundEffect = nil;
+                appearance.backgroundColor = UIColor.clearColor;
+                appearance.shadowColor = UIColor.clearColor;
+                bar.standardAppearance = appearance;
+                if (@available(iOS 15.0, *)) bar.scrollEdgeAppearance = appearance;
+            }
         }
-        bar.backgroundImage = [UIImage new];
-        bar.shadowImage = [UIImage new];
-        bar.translucent = YES;
     }
     view.backgroundColor = UIColor.clearColor;
     if (!glass) {
         UIBlurEffectStyle style = UIBlurEffectStyleDark;
         if (@available(iOS 13.0, *)) style = UIBlurEffectStyleSystemThinMaterialDark;
         glass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:style]];
-        glass.tag = GGGlassTag;
         glass.userInteractionEnabled = NO;
         glass.layer.cornerRadius = 27.0;
         glass.layer.masksToBounds = YES;
@@ -104,16 +121,34 @@ static const NSInteger GGGlassTag = 1195853647;
         glass.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.24].CGColor;
         glass.contentView.backgroundColor = [UIColor colorWithWhite:0.10 alpha:0.22];
         [view insertSubview:glass atIndex:0];
+        objc_setAssociatedObject(view, &GGGlassViewKey, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         GGLog([NSString stringWithFormat:@"Styled tab container: %@", NSStringFromClass(view.class)]);
     }
+    if ([objc_getAssociatedObject(glass, &GGRevisionKey) unsignedIntegerValue] != self.revision) {
+        UIBlurEffectStyle style = UIBlurEffectStyleDark;
+        if (@available(iOS 13.0, *)) {
+            switch (GGInteger(@"material", 0)) {
+                case 1: style = UIBlurEffectStyleSystemMaterialDark; break;
+                case 2: style = UIBlurEffectStyleSystemThickMaterialDark; break;
+                default: style = UIBlurEffectStyleSystemThinMaterialDark; break;
+            }
+        }
+        glass.effect = UIAccessibilityIsReduceTransparencyEnabled() ? nil : [UIBlurEffect effectWithStyle:style];
+        glass.contentView.backgroundColor = UIAccessibilityIsReduceTransparencyEnabled() ? [UIColor colorWithWhite:0.10 alpha:1] : [UIColor colorWithWhite:0.10 alpha:0.22];
+        NSInteger radius = GGInteger(@"radius", 0);
+        glass.layer.cornerRadius = radius == 1 ? 18 : radius == 2 ? 8 : 27;
+        objc_setAssociatedObject(glass, &GGRevisionKey, @(self.revision), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     CGFloat h = MIN(62.0, CGRectGetHeight(view.bounds) - 6.0);
-    glass.frame = CGRectMake(8.0, 3.0, MAX(0.0, CGRectGetWidth(view.bounds) - 16.0), MAX(0.0, h));
+    CGRect frame = CGRectMake(8.0, 3.0, MAX(0.0, CGRectGetWidth(view.bounds) - 16.0), MAX(0.0, h));
+    if (!CGRectEqualToRect(glass.frame, frame)) glass.frame = frame;
 }
 
 - (BOOL)isBottomContainer:(UIView *)view {
     if (!view.window || view.hidden || view.alpha < 0.01) return NO;
     CGRect frame = [view convertRect:view.bounds toView:view.window];
     CGSize window = view.window.bounds.size;
+    if (!isfinite(frame.origin.x) || !isfinite(frame.origin.y) || !isfinite(frame.size.width) || !isfinite(frame.size.height)) return NO;
     if (frame.size.width < window.width * 0.70 || frame.size.height < 40 ||
         frame.size.height > 140 || CGRectGetMinY(frame) < window.height * 0.65) return NO;
     if ([view isKindOfClass:UITabBar.class]) return YES;
@@ -145,6 +180,10 @@ static const NSInteger GGGlassTag = 1195853647;
                 [name hasPrefix:@"DarkAppTik"] || [name hasPrefix:@"GG"];
     if (!host) return;
     [self.controllers addObject:controller];
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    NSNumber *last = objc_getAssociatedObject(controller, &GGScanTimeKey);
+    if (last && now - last.doubleValue < 0.20) return;
+    objc_setAssociatedObject(controller, &GGScanTimeKey, @(now), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [self styleNavigation:controller.navigationController.navigationBar];
     UITabBar *native = controller.tabBarController.tabBar;
     if (native.window) [self styleTabContainer:native];
@@ -160,6 +199,14 @@ static const NSInteger GGGlassTag = 1195853647;
 }
 
 - (void)refresh {
-    for (UIViewController *controller in self.controllers.allObjects) [self applyToController:controller];
+    for (UIViewController *controller in self.controllers.allObjects) {
+        objc_setAssociatedObject(controller, &GGScanTimeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [self applyToController:controller];
+    }
 }
+- (void)controllerDidAppear:(UIViewController *)controller {
+    objc_setAssociatedObject(controller, &GGScanTimeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [self applyToController:controller];
+}
+- (void)preferencesChanged:(NSNotification *)note { ++self.revision; [self refresh]; }
 @end

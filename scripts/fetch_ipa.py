@@ -16,6 +16,21 @@ class InputError(Exception):
     """Explicitly safe, URL-free diagnostic."""
 
 
+DIAGNOSTIC_PATH = pathlib.Path("build/input-diagnostic.txt")
+
+
+def finish(message, status):
+    text = "Input status: " + ("OK" if status == 0 else "FAILED") + "\n" + message + "\n"
+    print(message, file=sys.stdout if status == 0 else sys.stderr)
+    try:
+        DIAGNOSTIC_PATH.parent.mkdir(parents=True, exist_ok=True)
+        DIAGNOSTIC_PATH.write_text(text, encoding="utf-8")
+    except OSError:
+        print("Could not save input-diagnostic.txt. Check build storage permissions.", file=sys.stderr)
+        return 1
+    return status
+
+
 def prepare(target="build/base.ipa", config_path="config/build.json", environ=None, opener=None):
     env = os.environ if environ is None else environ
     opener = urllib.request.urlopen if opener is None else opener
@@ -87,21 +102,16 @@ def main():
     try:
         prepare()
     except InputError as error:
-        print("Input preparation failed: " + str(error), file=sys.stderr)
-        return 1
+        return finish("Input preparation failed: " + str(error), 1)
     except urllib.error.HTTPError as error:
-        print("Input preparation failed: HTTP " + str(error.code) + ". Check link expiry, access permissions and login requirements. URL is not logged.", file=sys.stderr)
-        return 1
+        return finish("Input preparation failed: HTTP " + str(error.code) + ". Check link expiry, access permissions and login requirements. URL is not logged.", 1)
     except urllib.error.URLError:
-        print("Input preparation failed: NETWORK_ERROR. Check HTTPS host, TLS and network access. URL is not logged.", file=sys.stderr)
-        return 1
+        return finish("Input preparation failed: NETWORK_ERROR. Check HTTPS host, TLS and network access. URL is not logged.", 1)
     except OSError:
-        print("Input preparation failed: FILE_OR_NETWORK_ERROR. Check storage, file access and connectivity. Paths and URL are not logged.", file=sys.stderr)
-        return 1
+        return finish("Input preparation failed: FILE_OR_NETWORK_ERROR. Check storage, file access and connectivity. Paths and URL are not logged.", 1)
     except Exception as error:
-        print("Input preparation failed: unexpected " + type(error).__name__ + ". URL and exception details are not logged.", file=sys.stderr)
-        return 1
-    return 0
+        return finish("Input preparation failed: unexpected " + type(error).__name__ + ". URL and exception details are not logged.", 1)
+    return finish("Input IPA downloaded/copied and SHA-256 verified. This is not a compilation or device test.", 0)
 
 
 if __name__ == "__main__":
