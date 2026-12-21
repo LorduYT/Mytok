@@ -67,7 +67,7 @@
 
 ## Ручная сборка на macOS
 
-Требуются Xcode с iPhoneOS SDK и Python 3.9+. Сторонних зависимостей модуля нет: UIKit, Foundation, QuartzCore, LocalAuthentication.
+Требуются Xcode с iPhoneOS SDK и Python 3.9+. Сторонних зависимостей модуля нет: UIKit, Foundation, CoreGraphics, QuartzCore, LocalAuthentication.
 
 ```bash
 bash scripts/build.sh

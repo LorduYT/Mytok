@@ -31,7 +31,7 @@ stage="link GorillaGlass.dylib"
 printf '\nBUILD_STAGE: %s\n' "$stage"
 xcrun --sdk iphoneos clang \
   -isysroot "$SDK" -target arm64-apple-ios12.0 \
-  -dynamiclib -framework UIKit -framework Foundation -framework QuartzCore -framework LocalAuthentication \
+  -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework LocalAuthentication \
   -install_name '@rpath/GorillaGlass.dylib' \
   "${objects[@]}" \
   -o build/GorillaGlass.dylib
