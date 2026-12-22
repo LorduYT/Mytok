@@ -15,7 +15,7 @@
     self = [super init]; if (self) self.catalog = catalog; return self;
 }
 - (void)viewDidLoad {
-    [super viewDidLoad]; self.title = @"Помощник Walltok";
+    [super viewDidLoad]; self.title = @"Помощник Startok";
     self.view.backgroundColor = [UIColor colorWithRed:0.14 green:0.22 blue:0.28 alpha:1];
     self.speech = [AVSpeechSynthesizer new];
     self.answer = [UITextView new]; self.answer.editable = NO;
@@ -23,7 +23,7 @@
     self.answer.textColor = UIColor.whiteColor; self.answer.font = [UIFont systemFontOfSize:17];
     self.answer.layer.cornerRadius = 18;
     self.answer.textContainerInset = UIEdgeInsetsMake(20, 16, 20, 16);
-    self.answer.text = @"Привет, бро. Я офлайн-помощник по функциям Walltok.\n\nНапиши название функции: призрак, аватар, скачивание, прочтение, синхронизация. Я покажу, что реализовано и что пока недоступно.\n\nЭто справочник с поиском, не облачная языковая модель. Сообщения и данные аккаунта никуда не отправляются.";
+    self.answer.text = @"Привет, бро. Я офлайн-помощник по функциям Startok.\n\nНапиши название функции: призрак, аватар, скачивание, прочтение, синхронизация. Я покажу, что реализовано и что пока недоступно.\n\nЭто справочник с поиском, не облачная языковая модель. Сообщения и данные аккаунта никуда не отправляются.";
     self.question = [UITextField new]; self.question.placeholder = @"О какой функции рассказать?";
     self.question.borderStyle = UITextBorderStyleRoundedRect; self.question.backgroundColor = UIColor.whiteColor;
     self.question.textColor = UIColor.blackColor; self.question.delegate = self; self.question.returnKeyType = UIReturnKeySearch;

@@ -1,5 +1,5 @@
-#ifndef WALLTOK_PRIVACY_STATE_H
-#define WALLTOK_PRIVACY_STATE_H
+#ifndef STARTOK_PRIVACY_STATE_H
+#define STARTOK_PRIVACY_STATE_H
 #include <math.h>
 #include <stdbool.h>
 

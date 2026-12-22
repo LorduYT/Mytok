@@ -155,6 +155,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(base.read_bytes(), before)
             with zipfile.ZipFile(output) as archive:
                 self.assertIn("NSFaceIDUsageDescription", plistlib.loads(archive.read("Payload/TikTok.app/Info.plist")))
+                self.assertEqual(plistlib.loads(archive.read("Payload/TikTok.app/Info.plist"))["CFBundleDisplayName"], "Startok")
                 self.assertEqual(archive.read("Payload/TikTok.app/keep.txt"), b"preserved resource")
                 self.assertEqual(archive.read("Payload/TikTok.app/Frameworks/GorillaGlass.dylib"), module.read_bytes())
                 self.assertEqual(len(load_commands(archive.read("Payload/TikTok.app/TikTok"))[0]), 2)

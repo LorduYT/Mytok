@@ -1,5 +1,5 @@
-#ifndef WALLTOK_LAYOUT_H
-#define WALLTOK_LAYOUT_H
+#ifndef STARTOK_LAYOUT_H
+#define STARTOK_LAYOUT_H
 #include <math.h>
 
 typedef struct { double x, y, width, height; } WTBox;

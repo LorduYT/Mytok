@@ -1,6 +1,7 @@
 #import "GGTheme.h"
 #import "GGConfig.h"
 #import "GGWalltok.h"
+#import "STComments.h"
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
@@ -176,20 +177,41 @@ static char GGOriginalBackgroundKey, GGBarSnapshotKey, GGNavSnapshotKey, GGGlass
     return YES;
 }
 
+- (BOOL)isHostController:(UIViewController *)controller {
+    NSString *name=NSStringFromClass(controller.class);
+    return [name hasPrefix:@"AWE"] || [name hasPrefix:@"TTK"] || [name hasPrefix:@"TikTok"] || ([name hasPrefix:@"_TtC"] && [name containsString:@"TikTok"]) || [name hasPrefix:@"DarkAppTik"];
+}
+- (void)transitionBackground:(UIView *)view {
+    if(!view) return;
+    id original=objc_getAssociatedObject(view,&GGOriginalBackgroundKey);
+    if(GGEnabled()) {
+        if(!original) objc_setAssociatedObject(view,&GGOriginalBackgroundKey,view.backgroundColor ?: NSNull.null,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        view.backgroundColor=[UIColor colorWithRed:0.09 green:0.15 blue:0.20 alpha:1];
+    } else if(original) {view.backgroundColor=original==NSNull.null ? nil:original;objc_setAssociatedObject(view,&GGOriginalBackgroundKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+}
+- (void)prepareController:(UIViewController *)controller {
+    if(!NSThread.isMainThread || !controller.isViewLoaded || ![self isHostController:controller]) return;
+    [self.controllers addObject:controller];
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    for(UIWindow *window in UIApplication.sharedApplication.windows) if(window.rootViewController && window.windowLevel==UIWindowLevelNormal) [self transitionBackground:window];
+    [self transitionBackground:controller.navigationController.view];
+    [self transitionBackground:controller.tabBarController.view];
+    [GGWalltok.shared decorateProfile:controller];
+    [STComments.shared applyToController:controller];
+    [self styleNavigation:controller.navigationController.navigationBar];
+    [CATransaction commit];
+}
 - (void)applyToController:(UIViewController *)controller {
     if (!NSThread.isMainThread || !controller.isViewLoaded || !controller.view.window) return;
-    NSString *name = NSStringFromClass(controller.class);
-    BOOL host = [name hasPrefix:@"AWE"] || [name hasPrefix:@"TTK"] ||
-                [name hasPrefix:@"TikTok"] || ([name hasPrefix:@"_TtC"] && [name containsString:@"TikTok"]) ||
-                [name hasPrefix:@"DarkAppTik"];
-    if (!host) return;
+    if (![self isHostController:controller]) return;
     [self.controllers addObject:controller];
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
     NSNumber *last = objc_getAssociatedObject(controller, &GGScanTimeKey);
-    if (last && now - last.doubleValue < 0.20) return;
+    NSString *className=NSStringFromClass(controller.class);
+    BOOL surface=[className containsString:@"Profile"] || [className containsString:@"Comment"];
+    if (!surface && last && now - last.doubleValue < 0.20) return;
     objc_setAssociatedObject(controller, &GGScanTimeKey, @(now), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [GGWalltok.shared decorateProfile:controller];
-    [self styleNavigation:controller.navigationController.navigationBar];
+    [self prepareController:controller];
     UITabBar *native = controller.tabBarController.tabBar;
     if (native.window) [self styleTabContainer:native];
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:controller.view.window];

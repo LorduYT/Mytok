@@ -5,6 +5,9 @@
 #import "GGNativeBridge.h"
 #import "GGGuide.h"
 #import "GGWalltok.h"
+#import "STWelcome.h"
+#import "STStreaks.h"
+#import "STNotificationArchive.h"
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -59,6 +62,7 @@ static NSArray<NSDictionary *> *GGCategories(void) {
         GGRow(@"appearance", @"Оформление", @"Акцент, синяя панель, шрифт", @"category", @"paintpalette.fill"),
         GGRow(@"profile", @"Профиль", @"Sky Slate, аватар и шрифт", @"category", @"person.crop.circle.fill"),
         GGRow(@"feed", @"Лента и видео", @"Исходные настройки DarkTik", @"category", @"play.rectangle.fill"),
+        GGRow(@"comments", @"Комментарии", @"Синяя панель и копирование текста", @"category", @"text.bubble.fill"),
         GGRow(@"streaks", @"Огонёк", @"Локальное украшение профиля", @"category", @"flame.fill"),
         GGRow(@"ghost", @"Режим призрака", @"Экран, блокировка и локальная приватность", @"category", @"eye.slash.fill"),
         GGRow(@"decorations", @"Украшения", @"Радужный ник, метки и счётчики", @"category", @"sparkles"),
@@ -72,6 +76,9 @@ static NSArray<NSDictionary *> *GGCategories(void) {
 
 static NSArray<NSDictionary *> *GGLocalFeatures(NSString *page) {
     if ([page isEqual:@"ghost"]) return @[
+        GGRow(@"archiveNotifications", @"Сохранять входящие уведомления", @"Копии текстовых уведомлений в локальном архиве; не вся переписка", @"toggle", @"tray.and.arrow.down.fill"),
+        GGRow(@"notificationArchive", @"Прочитать архив уведомлений", @"Поиск и копирование сохранённого текста без открытия чата", @"action", @"tray.full.fill"),
+        GGRow(@"collectNotifications", @"Сохранить доступные уведомления", @"Импортировать оставшиеся уведомления из Центра уведомлений iOS", @"action", @"arrow.clockwise"),
         GGRow(@"idleCurtain", @"Шторка при бездействии", @"Выключено, 30 секунд, 1 или 5 минут", @"choice", @"timer"),
         GGRow(@"curtainGesture", @"Шторка тремя пальцами", @"Одно касание тремя пальцами закрывает экран", @"toggle", @"hand.raised.fill"),
         GGRow(@"lockOnExit", @"Блокировать при уходе из приложения", @"Сразу при потере активности; требуется блокировка приложения", @"toggle", @"lock.shield.fill"),
@@ -90,7 +97,7 @@ static NSArray<NSDictionary *> *GGLocalFeatures(NSString *page) {
     ];
     if ([page isEqual:@"appearance"]) return @[
         GGRow(@"profileGradient", @"Градиент профиля", @"Sky Slate: диагональ, вертикаль или однотонный фон", @"choice", @"square.fill"),
-        GGRow(@"modeIcon", @"Иконка Walltok mode", @"Облако, луна или огонёк в нижней панели", @"choice", @"cloud.fill"),
+        GGRow(@"modeIcon", @"Иконка Startok mode", @"Облако, луна или огонёк в нижней панели", @"choice", @"cloud.fill"),
         GGRow(@"enabled", @"Стеклянные панели", @"Оформление обнаруженных панелей TikTok", @"toggle", @"sparkles"),
         GGRow(@"accent", @"Акцентный цвет", @"Лёд, розовый, лаванда или мята", @"choice", @"circle.lefthalf.filled"),
         GGRow(@"material", @"Материал стекла", @"Тонкий, мягкий или плотный", @"choice", @"square.stack.3d.up"),
@@ -105,11 +112,16 @@ static NSArray<NSDictionary *> *GGLocalFeatures(NSString *page) {
     ];
     if ([page isEqual:@"decorations"]) return @[
         GGRow(@"rainbowNames", @"Радужный ник", @"Локальный градиент на нике в профиле", @"toggle", @"rainbow"),
-        GGRow(@"profileBadge", @"Метка Walltok", @"Локальная галочка Walltok; не статус администратора TikTok", @"toggle", @"checkmark.seal"),
+        GGRow(@"profileBadge", @"Метка Startok", @"Локальная галочка Startok; не статус администратора TikTok", @"toggle", @"checkmark.seal"),
         GGRow(@"visualLikes", @"Множитель лайков профиля", @"Только отображение распознанного счётчика; серверные числа сохраняются", @"choice", @"heart.fill"),
     ];
+    if ([page isEqual:@"comments"]) return @[
+        GGRow(@"commentTheme", @"Оформление комментариев", @"Тёмно-синяя панель, карточки и скруглённое поле ввода", @"toggle", @"text.bubble.fill"),
+        GGRow(@"commentCopyGesture", @"Копировать текст двумя пальцами", @"Коснитесь текста в комментариях двумя пальцами", @"toggle", @"doc.on.doc.fill")
+    ];
     if ([page isEqual:@"streaks"]) return @[
-        GGRow(@"visualFlame", @"Визуальный огонёк", @"Локальное украшение рядом с ником; не продлевает серию", @"toggle", @"flame.fill"),
+        GGRow(@"streakUsers", @"Юзернеймы и число огоньков", @"Добавьте @username и выберите своё количество", @"action", @"person.crop.circle.badge.plus"),
+        GGRow(@"visualFlame", @"Визуальный огонёк", @"Показывать настроенные огоньки в распознанных профилях", @"toggle", @"flame.fill"),
     ];
     if ([page isEqual:@"feed"]) return @[
         GGRow(@"nativeSettings", @"Открыть настройки DarkTik", @"Исходные функции видео, рекламы и скачивания", @"action", @"play.rectangle.fill")
@@ -125,11 +137,12 @@ static NSArray<NSDictionary *> *GGLocalFeatures(NSString *page) {
         GGRow(@"openLink", @"Открыть ссылку", @"Вручную открыть HTTP/HTTPS-ссылку в браузере", @"action", @"link"),
     ];
     if ([page isEqual:@"system"]) return @[
+        GGRow(@"welcome", @"Приветствие Startok", @"Открыть стартовый экран ещё раз", @"action", @"sparkles"),
         GGRow(@"gesture", @"Открывать двумя пальцами", @"Удержание экрана в течение секунды", @"toggle", @"hand.point.up.left.fill"),
         GGRow(@"logging", @"Диагностический журнал", @"Технические события без содержимого сообщений", @"toggle", @"doc.text"),
         GGRow(@"nativeSettings", @"Настройки DarkTik", @"Открыть полное исходное меню", @"action", @"slider.horizontal.3"),
         GGRow(@"diagnostics", @"Поделиться диагностикой", @"Версия iOS и обнаруженные параметры", @"action", @"square.and.arrow.up"),
-        GGRow(@"reset", @"Сбросить Walltok mode", @"Только настройки этого модуля; DarkTik не затрагивается", @"action", @"arrow.counterclockwise")
+        GGRow(@"reset", @"Сбросить Startok mode", @"Только настройки этого модуля; DarkTik не затрагивается", @"action", @"arrow.counterclockwise")
     ];
     return @[];
 }
@@ -207,7 +220,7 @@ void GGPresentSettings(UIViewController *presenter) {
     label.textAlignment = NSTextAlignmentCenter;
     label.textColor = [UIColor colorWithWhite:0.54 alpha:1];
     if (!self.rows.count) label.text = [self.page isEqual:@"favorites"] ? @"Пока пусто. Смахните функцию влево,\nчтобы добавить её в избранное." : @"Совместимые параметры не найдены.\nИсходное меню доступно в разделе «Система».";
-    else label.text = [self.page isEqual:@"ghost"] ? @"Защита экрана действует локально.\nОна не скрывает сетевую активность, онлайн или просмотры.\nШторка записи реагирует на уведомления iOS." : @"Walltok mode · TikTok 34.1.0\nНастройки профиля появляются после открытия профиля.\nСмахните функцию влево для избранного.";
+    else label.text = [self.page isEqual:@"ghost"] ? @"Защита экрана действует локально.\nОна не скрывает сетевую активность, онлайн или просмотры.\nШторка записи реагирует на уведомления iOS." : @"Startok mode · TikTok 34.1.0\nНастройки профиля появляются после открытия профиля.\nСмахните функцию влево для избранного.";
     return label;
 }
 
@@ -250,10 +263,10 @@ void GGPresentSettings(UIViewController *presenter) {
         cloud.contentMode = UIViewContentModeScaleAspectFit;
         [icon addSubview:cloud]; [header addSubview:icon];
         UILabel *brand = [[UILabel alloc] initWithFrame:CGRectMake(78, 76, 230, 29)];
-        brand.text = @"walltok"; brand.font = [UIFont systemFontOfSize:25 weight:UIFontWeightBold]; brand.textColor = UIColor.whiteColor;
+        brand.text = @"startok"; brand.font = [UIFont systemFontOfSize:25 weight:UIFontWeightBold]; brand.textColor = UIColor.whiteColor;
         [header addSubview:brand];
         UILabel *version = [[UILabel alloc] initWithFrame:CGRectMake(78, 106, 230, 18)];
-        version.text = @"версия 9.0 · Sky Slate"; version.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium]; version.textColor = [UIColor colorWithWhite:0.65 alpha:1];
+        version.text = @"версия 10.0 · Sky Slate"; version.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium]; version.textColor = [UIColor colorWithWhite:0.65 alpha:1];
         [header addSubview:version];
         self.tableView.tableHeaderView = header;
     }
@@ -308,7 +321,7 @@ void GGPresentSettings(UIViewController *presenter) {
         UISwitch *control = [UISwitch new];
         control.accessibilityIdentifier = row[@"id"];
         control.accessibilityLabel = row[@"title"];
-        BOOL fallback = [@[@"enabled", @"switcherShield", @"haptics", @"gesture", @"logging"] containsObject:row[@"id"]];
+        BOOL fallback = [@[@"enabled", @"switcherShield", @"haptics", @"gesture", @"logging", @"commentTheme"] containsObject:row[@"id"]];
         control.on = GGFlag(row[@"id"], fallback);
         control.onTintColor = GGAccent();
         [control addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
@@ -319,7 +332,7 @@ void GGPresentSettings(UIViewController *presenter) {
 }
 
 - (void)message:(NSString *)message {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Walltok mode" message:message preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Startok mode" message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Понятно" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
@@ -350,9 +363,9 @@ void GGPresentSettings(UIViewController *presenter) {
         id value = [NSUserDefaults.standardUserDefaults objectForKey:[GGPreferencePrefix stringByAppendingString:key]];
         if ([value isKindOfClass:NSNumber.class] && [[self themeChoices][key] containsObject:value]) values[key] = value;
     }
-    NSDictionary *document = @{@"format": @"walltok-theme", @"version": @1, @"values": values};
+    NSDictionary *document = @{@"format": @"startok-theme", @"version": @1, @"values": values};
     NSData *data = [NSJSONSerialization dataWithJSONObject:document options:NSJSONWritingPrettyPrinted error:nil];
-    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"Walltok-theme-%@.json", NSUUID.UUID.UUIDString]]];
+    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"Startok-theme-%@.json", NSUUID.UUID.UUIDString]]];
     if (![data writeToURL:url options:NSDataWritingAtomic error:nil]) { [self message:@"Не удалось создать файл темы."]; return; }
     UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
     share.popoverPresentationController.sourceView = anchor ?: self.view;
@@ -370,7 +383,7 @@ void GGPresentSettings(UIViewController *presenter) {
     if (scoped) [url stopAccessingSecurityScopedResource];
     if (!data || data.length > 256 * 1024) { [self message:@"Файл недоступен или больше 256 КБ."]; return; }
     id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    if (![parsed isKindOfClass:NSDictionary.class] || ![parsed[@"format"] isEqual:@"walltok-theme"] || ![parsed[@"version"] isEqual:@1] || ![parsed[@"values"] isKindOfClass:NSDictionary.class]) { [self message:@"Нужен файл темы Walltok версии 1."]; return; }
+    if (![parsed isKindOfClass:NSDictionary.class] || ![@[@"startok-theme",@"walltok-theme"] containsObject:parsed[@"format"]] || ![parsed[@"version"] isEqual:@1] || ![parsed[@"values"] isKindOfClass:NSDictionary.class]) { [self message:@"Нужен файл темы Startok версии 1."]; return; }
     NSDictionary *values = parsed[@"values"], *allowed = [self themeChoices];
     if (values.count > allowed.count) { [self message:@"В файле есть неподдерживаемые настройки."]; return; }
     for (id key in values) if (![key isKindOfClass:NSString.class] || ![values[key] isKindOfClass:NSNumber.class] || ![allowed[key] containsObject:values[key]]) { [self message:@"Файл содержит неподдерживаемый параметр или значение."]; return; }
@@ -422,7 +435,7 @@ void GGPresentSettings(UIViewController *presenter) {
 - (void)shareDiagnostics:(UIView *)anchor {
     NSMutableArray *keys = [NSMutableArray array];
     for (GGNativeFeature *feature in GGNativeBridge.shared.features) [keys addObject:feature.key];
-    NSString *text = [NSString stringWithFormat:@"Walltok mode v9.0\nTikTok 34.1.0 (341018)\niOS: %@\nNative preference models: %@\nGlass: %@\nRead-receipt blocking: unavailable\nDeleted-message archive: unavailable\nNo message contents or account identifiers included.\n",
+    NSString *text = [NSString stringWithFormat:@"Startok v10.0\nTikTok 34.1.0 (341018)\niOS: %@\nNative preference models: %@\nGlass: %@\nRead-receipt blocking: unavailable\nDeleted-message archive: unavailable\nNo message contents or account identifiers included.\n",
         UIDevice.currentDevice.systemVersion, keys, GGEnabled() ? @"on" : @"off"];
     text = [text stringByAppendingString:[GGWalltok.shared interfaceDiagnostics]];
     UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[text] applicationActivities:nil];
@@ -449,6 +462,10 @@ void GGPresentSettings(UIViewController *presenter) {
     } else if ([identifier isEqual:@"guide"]) [self.navigationController pushViewController:[[GGGuide alloc] initWithCatalog:[[self allFeatures] arrayByAddingObjectsFromArray:GGCategories()]] animated:YES];
     else if ([identifier isEqual:@"exportTheme"]) [self exportTheme:anchor];
     else if ([identifier isEqual:@"importTheme"]) { UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.json"] inMode:UIDocumentPickerModeImport]; picker.delegate = self; [self presentViewController:picker animated:YES completion:nil]; }
+    else if ([identifier isEqual:@"notificationArchive"]) [self.navigationController pushViewController:[STArchiveView new] animated:YES];
+    else if ([identifier isEqual:@"collectNotifications"]) { if(GGFlag(@"archiveNotifications",NO)) {[STNotificationArchive.shared refreshDelivered];[self.navigationController pushViewController:[STArchiveView new] animated:YES];} else [self message:@"Сначала включите сохранение входящих уведомлений."]; }
+    else if ([identifier isEqual:@"streakUsers"]) [self.navigationController pushViewController:[STStreaks new] animated:YES];
+    else if ([identifier isEqual:@"welcome"]) STPresentWelcome(self,YES);
     else if ([identifier isEqual:@"openLink"]) [self openLink];
     else if ([identifier isEqual:@"lockNow"]) { if (![GGPrivacy.shared lockNow]) [self message:@"Сначала настройте код-пароль в настройках iOS."]; }
     else if ([identifier isEqual:@"clearClipboard"]) {

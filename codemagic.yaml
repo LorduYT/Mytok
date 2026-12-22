@@ -1,6 +1,6 @@
 workflows:
   build-ipa:
-    name: WALLTOK 9.0 — XCODE IPA
+    name: STARTOK 10.0 — XCODE IPA
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:

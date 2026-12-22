@@ -25,7 +25,7 @@ if [[ "$WALLTOK_CLANG_VERSION" != *"Apple clang"* ]]; then
   exit 2
 fi
 xcrun --sdk iphoneos --find ld
-sources=(GGConfig GGTheme GGSettings GGEntry GGPrivacy GGNativeBridge GGWalltok GGGuide)
+sources=(GGConfig GGTheme GGSettings GGEntry GGPrivacy GGNativeBridge GGWalltok GGGuide STStreaks STWelcome STComments STNotificationArchive)
 objects=()
 for source in "${sources[@]}"; do
   stage="compile ${source}.m"
@@ -41,7 +41,7 @@ stage="link GorillaGlass.dylib"
 printf '\nBUILD_STAGE: %s\n' "$stage"
 xcrun --sdk iphoneos clang \
   -isysroot "$SDK" -target arm64-apple-ios12.0 \
-  -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework LocalAuthentication -framework AVFoundation \
+  -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework LocalAuthentication -framework AVFoundation -framework UserNotifications \
   -install_name '@rpath/GorillaGlass.dylib' \
   -Wl,-headerpad,0x4000 \
   "${objects[@]}" \

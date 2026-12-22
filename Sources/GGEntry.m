@@ -2,6 +2,8 @@
 #import "GGTheme.h"
 #import "GGSettings.h"
 #import "GGPrivacy.h"
+#import "STWelcome.h"
+#import "STNotificationArchive.h"
 #import <objc/runtime.h>
 #include <string.h>
 
@@ -34,12 +36,17 @@ static char GGWindowEntryKey;
 @end
 
 @interface UIViewController (GGEntry)
+- (void)gg_viewWillAppear:(BOOL)animated;
 - (void)gg_viewDidAppear:(BOOL)animated;
 - (void)gg_viewDidLayoutSubviews;
 - (void)gg_openSettings;
 @end
 
 @implementation UIViewController (GGEntry)
+- (void)gg_viewWillAppear:(BOOL)animated {
+    [self gg_viewWillAppear:animated];
+    if (GGSupportedHost()) [[GGTheme shared] prepareController:self];
+}
 - (void)gg_viewDidAppear:(BOOL)animated {
     [self gg_viewDidAppear:animated];
     if (!GGSupportedHost()) return;
@@ -56,6 +63,11 @@ static char GGWindowEntryKey;
         objc_setAssociatedObject(window, &GGWindowEntryKey, entry, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [[GGTheme shared] controllerDidAppear:self];
+    NSString *name=NSStringFromClass(self.class);
+    if([name hasPrefix:@"AWE"] || [name hasPrefix:@"TTK"] || [name hasPrefix:@"TikTok"]) {
+        __weak UIViewController *weakOwner=self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{STPresentWelcome(weakOwner,NO);});
+    }
 
 }
 
@@ -81,9 +93,11 @@ static BOOL GGExchange(Class cls, SEL original, SEL replacement) {
 __attribute__((constructor)) static void GGInitialize(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!GGSupportedHost()) { GGLog(@"Unsupported app build; module inactive"); return; }
+        BOOL preparing = GGExchange(UIViewController.class, @selector(viewWillAppear:), @selector(gg_viewWillAppear:));
         BOOL appeared = GGExchange(UIViewController.class, @selector(viewDidAppear:), @selector(gg_viewDidAppear:));
         BOOL layout = GGExchange(UIViewController.class, @selector(viewDidLayoutSubviews), @selector(gg_viewDidLayoutSubviews));
-        if (!appeared || !layout) {
+        if (!preparing || !appeared || !layout) {
+            if (preparing) GGExchange(UIViewController.class, @selector(viewWillAppear:), @selector(gg_viewWillAppear:));
             if (appeared) GGExchange(UIViewController.class, @selector(viewDidAppear:), @selector(gg_viewDidAppear:));
             if (layout) GGExchange(UIViewController.class, @selector(viewDidLayoutSubviews), @selector(gg_viewDidLayoutSubviews));
             GGLog(@"Hook installation failed; prior steps rolled back");
@@ -97,6 +111,7 @@ __attribute__((constructor)) static void GGInitialize(void) {
             [defaults setInteger:9 forKey:revisionKey];
         }
         [[GGPrivacy shared] start];
-        GGLog(@"Walltok mode v9.0 loaded for 34.1.0 (341018); runtime UI verification required");
+        [STNotificationArchive.shared start];
+        GGLog(@"Startok v10.0 loaded for 34.1.0 (341018); runtime UI verification required");
     });
 }

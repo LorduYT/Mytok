@@ -1,12 +1,29 @@
 #import "GGWalltok.h"
 #import "GGConfig.h"
 #import "GGSettings.h"
+#import "STStreaks.h"
 #include "WTLayout.h"
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
 
-static char WTBottomKey, WTProfileColorKey, WTAvatarKey, WTRainbowKey, WTLayoutHookKey, WTHeaderKey, WTMarkKey, WTFontKey, WTStatKey, WTLabelKey, WTGradientKey, WTCanvasKey, WTBackgroundPartsKey, WTInvisibleKey, WTIconKey, WTStatsCardKey, WTWaveKey;
+static char WTBottomKey, WTProfileColorKey, WTAvatarKey, WTRainbowKey, WTLayoutHookKey, WTHeaderKey, WTMarkKey, WTFontKey, WTStatKey, WTLabelKey, WTGradientKey, WTCanvasKey, WTBackgroundPartsKey, WTInvisibleKey, WTIconKey, WTStatsCardKey, WTWaveKey, STProfileButtonKey, STActionKey;
 #include <math.h>
+
+@interface STProfileBadge : UILabel
+@property(nonatomic,weak) UILabel *owner;
+@end
+@implementation STProfileBadge
+@end
+@interface STProfileEntry : UIButton
+@end
+@implementation STProfileEntry
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.imageView.frame=CGRectMake(13,(self.bounds.size.height-20)/2,20,20);
+    self.titleLabel.frame=CGRectMake(43,0,MAX(0,self.bounds.size.width-75),self.bounds.size.height);self.titleLabel.textAlignment=NSTextAlignmentLeft;
+    UILabel *arrow=[self viewWithTag:117];arrow.frame=CGRectMake(self.bounds.size.width-29,0,18,self.bounds.size.height);
+}
+@end
 
 @interface WTModeButton : UIButton
 @end
@@ -176,16 +193,38 @@ static void WTInstallLayoutHook(Class cls) {
 
 - (NSArray<UIView *> *)tabControls:(UIView *)bar {
     NSMutableArray *result = [NSMutableArray array];
+    // Observed selector in the exact supplied 34.1.0 binary. Validate the runtime
+    // signature and every returned object; do not guess an ivar or an ABI.
+    SEL selector = NSSelectorFromString(@"buttonsForTabBar");
+    NSMethodSignature *signature = [bar methodSignatureForSelector:selector];
+    if (signature && signature.numberOfArguments == 2 && signature.methodReturnType[0] == '@') {
+        NSInvocation *invocation = [NSInvocation invocationWithMethodSignature:signature]; invocation.target = bar; invocation.selector = selector;
+        [invocation invoke]; __unsafe_unretained id values = nil; [invocation getReturnValue:&values];
+        if ([values isKindOfClass:NSArray.class] && [values count] >= 4 && [values count] <= 5) {
+            BOOL valid = YES;
+            for (id value in values) if (![value isKindOfClass:UIView.class] || ![value isDescendantOfView:bar] || [result containsObject:value]) { valid = NO; break; } else [result addObject:value];
+            if (!valid) [result removeAllObjects];
+        }
+    }
+    if (result.count == 5) {
+        BOOL laidOut=YES; for(UIView *view in result) if(view.bounds.size.width<24 || view.bounds.size.height<24) laidOut=NO;
+        if(laidOut) return [result sortedArrayUsingComparator:^NSComparisonResult(UIView *a,UIView *b) {
+            CGFloat x=CGRectGetMidX([a convertRect:a.bounds toView:bar]), y=CGRectGetMidX([b convertRect:b.bounds toView:bar]);
+            return x<y ? NSOrderedAscending:x>y ? NSOrderedDescending:NSOrderedSame;
+        }];
+        [result removeAllObjects];
+    }
     NSMutableArray *stack = [NSMutableArray arrayWithArray:bar.subviews];
     NSUInteger visited = 0;
     while (stack.count && visited++ < 150) {
         UIView *view = stack.lastObject;
         [stack removeLastObject];
-        if ([view.accessibilityIdentifier isEqual:@"Walltok.bottom.panel"]) continue;
+        if ([view.accessibilityIdentifier isEqual:@"Startok.bottom.panel"]) continue;
         Class nativeButton = NSClassFromString(@"AWETabBarButton"), plusButton = NSClassFromString(@"AWETabBarPlusButton");
         BOOL candidate = [bar isKindOfClass:UITabBar.class] || (nativeButton && [view isKindOfClass:nativeButton]) || (plusButton && [view isKindOfClass:plusButton]);
         if (candidate && ([view isKindOfClass:UIControl.class] || (nativeButton && [view isKindOfClass:nativeButton]) || (plusButton && [view isKindOfClass:plusButton])) && CGRectGetWidth(view.bounds) >= 24 && CGRectGetHeight(view.bounds) >= 24) {
-            [result addObject:view];
+            BOOL overlaps=NO; for(UIView *known in result) if([view isDescendantOfView:known] || [known isDescendantOfView:view]) overlaps=YES;
+            if (!overlaps) [result addObject:view];
         } else if (stack.count + view.subviews.count <= 150) [stack addObjectsFromArray:view.subviews];
     }
     [result sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
@@ -219,7 +258,7 @@ static void WTInstallLayoutHook(Class cls) {
         while (stack.count && visited++ < 60) { UIView *child = stack.lastObject; [stack removeLastObject]; if ([child isKindOfClass:UILabel.class]) { [labels addObject:child]; } if (stack.count + child.subviews.count < 60) [stack addObjectsFromArray:child.subviews]; }
         binding.labels = labels;
         UIView *art = [UIView new]; art.userInteractionEnabled = NO;
-        art.accessibilityIdentifier = @"Walltok.bottom.panel";
+        art.accessibilityIdentifier = @"Startok.bottom.panel";
         UIImageView *icon = [UIImageView new]; icon.tag = 91; icon.contentMode = UIViewContentModeScaleAspectFit;
         UILabel *title = [UILabel new]; title.tag = 92; title.textAlignment = NSTextAlignmentCenter;
         title.font = [UIFont systemFontOfSize:8 weight:UIFontWeightMedium]; title.adjustsFontSizeToFitWidth = YES; title.minimumScaleFactor = 0.7;
@@ -237,7 +276,7 @@ static void WTInstallLayoutHook(Class cls) {
     adapter = [WTBottomAdapter new]; adapter.bar = bar; adapter.bindings = bindings;
     UIView *panel = [[UIVisualEffectView alloc] initWithEffect:nil];
     adapter.materialStyle = -1;
-    panel.accessibilityIdentifier = @"Walltok.bottom.panel";
+    panel.accessibilityIdentifier = @"Startok.bottom.panel";
     panel.userInteractionEnabled = NO;
     panel.backgroundColor = UIColor.clearColor; panel.clipsToBounds = YES;
     panel.layer.shadowColor = UIColor.blackColor.CGColor; panel.layer.shadowOpacity = 0.25; panel.layer.shadowRadius = 12; panel.layer.shadowOffset = CGSizeMake(0, 4);
@@ -251,19 +290,19 @@ static void WTInstallLayoutHook(Class cls) {
     }
     [bar insertSubview:panel atIndex:0];
     UIButton *button = [WTModeButton new];
-    button.accessibilityIdentifier = @"Walltok.bottom.panel";
+    button.accessibilityIdentifier = @"Startok.bottom.panel";
     button.titleLabel.numberOfLines = 1;
     button.titleLabel.textAlignment = NSTextAlignmentCenter;
     button.titleLabel.font = [UIFont systemFontOfSize:8 weight:UIFontWeightSemibold];
     button.titleLabel.adjustsFontSizeToFitWidth = YES; button.titleLabel.minimumScaleFactor = 0.7;
-    [button setTitle:@"Walltok mode" forState:UIControlStateNormal];
+    [button setTitle:@"Startok mode" forState:UIControlStateNormal];
     [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     if (@available(iOS 13.0, *)) {
         [button setImage:[UIImage systemImageNamed:@"cloud.fill"] forState:UIControlStateNormal];
         button.tintColor = [UIColor colorWithRed:0.70 green:0.87 blue:1 alpha:1];
 
     }
-    button.accessibilityLabel = @"Walltok mode";
+    button.accessibilityLabel = @"Startok mode";
     [button addTarget:adapter action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
     adapter.modeButton = button;
     [bar addSubview:button];
@@ -271,7 +310,7 @@ static void WTInstallLayoutHook(Class cls) {
     WTInstallLayoutHook(bar.class);
     [adapter update];
     [self.bars addObject:bar];
-    GGLog(@"Walltok mode: blue six-item bottom navigation attached; native controls retained");
+    GGLog(@"Startok mode: blue six-item bottom navigation attached; native controls retained");
 }
 - (BOOL)recognizesBottomBar:(UIView *)bar { return [self tabControls:bar].count == 5; }
 
@@ -305,12 +344,15 @@ static void WTInstallLayoutHook(Class cls) {
     else label.font = original;
     [self rainbowLabel:label];
     UILabel *mark = objc_getAssociatedObject(label, &WTMarkKey);
-    BOOL badge = GGEnabled() && GGFlag(@"profileBadge", NO), flame = GGEnabled() && GGFlag(@"visualFlame", NO);
+    NSNumber *streak = STStreakCount(label.text);
+    BOOL badge = GGEnabled() && GGFlag(@"profileBadge", NO), flame = GGEnabled() && GGFlag(@"visualFlame", NO) && streak.unsignedIntegerValue > 0;
     if (!badge && !flame) { [mark removeFromSuperview]; objc_setAssociatedObject(label, &WTMarkKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); return; }
-    if (!mark) { mark = [UILabel new]; mark.font = [UIFont systemFontOfSize:9 weight:UIFontWeightBold]; mark.textAlignment = NSTextAlignmentCenter; mark.textColor = GGAccent(); [label addSubview:mark]; objc_setAssociatedObject(label, &WTMarkKey, mark, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-    mark.text = badge && flame ? @"✓ WALLTOK  🔥" : badge ? @"✓ WALLTOK" : @"🔥";
-    mark.frame = CGRectMake(MAX(0, (label.bounds.size.width - 90)/2), -13, 90, 12);
-    mark.accessibilityLabel = @"Локальное украшение Walltok, не статус TikTok";
+    if (!mark) { mark = [STProfileBadge new]; ((STProfileBadge *)mark).owner=label; mark.accessibilityIdentifier=@"Startok.profile.streak"; mark.font = [UIFont systemFontOfSize:9 weight:UIFontWeightBold]; mark.textAlignment = NSTextAlignmentCenter; mark.textColor = GGAccent(); [label.superview addSubview:mark]; objc_setAssociatedObject(label, &WTMarkKey, mark, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    mark.text = flame ? [NSString stringWithFormat:badge ? @"✓ STARTOK  🔥 %@" : @"🔥 %@",streak] : @"✓ STARTOK";
+    if (mark.superview != label.superview) [label.superview addSubview:mark];
+    CGRect nameFrame = [label convertRect:label.bounds toView:label.superview];
+    mark.frame = CGRectMake(CGRectGetMidX(nameFrame)-65, CGRectGetMaxY(nameFrame)+2, 130, 16);
+    mark.accessibilityLabel = @"Локальное украшение Startok, не статус TikTok";
 }
 
 - (BOOL)decorateStatistics:(UIView *)view {
@@ -381,11 +423,15 @@ static void WTInstallLayoutHook(Class cls) {
         [path addCurveToPoint:CGPointMake(0, h*0.46) controlPoint1:CGPointMake(w*0.95, h*0.15) controlPoint2:CGPointMake(-w*0.18, h*0.13)]; [path closePath]; wave.path = path.CGPath;
     }
     NSMutableArray *statistics = [NSMutableArray array];
+    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
+    UIView *tabs = nil;
     NSMutableArray *stack = [NSMutableArray arrayWithObject:root]; NSUInteger count = 0;
     while (stack.count && count++ < 1600) {
         UIView *view = stack.lastObject; [stack removeLastObject];
-        if ([view.accessibilityIdentifier hasPrefix:@"Walltok."]) continue;
+        if ([view isKindOfClass:STProfileBadge.class] && !((STProfileBadge *)view).owner) [view removeFromSuperview];
+        if ([view.accessibilityIdentifier hasPrefix:@"Startok."]) continue;
         NSString *name = NSStringFromClass(view.class);
+        if ([name isEqual:@"TTKProfileTabBarView"]) tabs=view;
         if (view != root && ![name isEqual:@"TTKProfileHeaderView"] && ![name isEqual:@"TTKProfileHeaderAdaptorView"]) [self clearCanvas:view enabled:enabled];
         if ([name isEqual:@"TTKProfileHeaderView"] || [name isEqual:@"TTKProfileHeaderAdaptorView"]) {
             NSDictionary *snapshot = objc_getAssociatedObject(view, &WTHeaderKey);
@@ -401,6 +447,7 @@ static void WTInstallLayoutHook(Class cls) {
         }
         if ([view isKindOfClass:UILabel.class]) {
             UILabel *label = (UILabel *)view;
+            [labels addObject:label];
             UIColor *original = objc_getAssociatedObject(label, &WTLabelKey);
             if (!original) { original = label.textColor ?: UIColor.blackColor; objc_setAssociatedObject(label, &WTLabelKey, original, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
             label.textColor = enabled ? (label.font.pointSize <= 13 ? [UIColor colorWithRed:0.70 green:0.77 blue:0.82 alpha:1] : UIColor.whiteColor) : original;
@@ -436,24 +483,94 @@ static void WTInstallLayoutHook(Class cls) {
         }
         if (stack.count + view.subviews.count <= 1600) [stack addObjectsFromArray:view.subviews];
     }
-    UIView *card = objc_getAssociatedObject(root, &WTStatsCardKey);
-    if (!enabled || statistics.count != 3) { [card removeFromSuperview]; objc_setAssociatedObject(root, &WTStatsCardKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-    else {
-        UIView *parent = ((UIView *)statistics.firstObject).superview;
-        while (parent && parent != root) {
-            BOOL common = YES; for (UIView *stat in statistics) common &= [stat isDescendantOfView:parent];
-            if (common) break; parent = parent.superview;
-        }
-        CGRect frame = CGRectNull;
-        for (UIView *stat in statistics) frame = CGRectUnion(frame, [stat convertRect:stat.bounds toView:parent]);
-        if (parent && frame.size.width > root.bounds.size.width*0.4 && frame.size.height < 130 && frame.size.height > 15) {
-            if (!card) { card = [UIView new]; card.userInteractionEnabled = NO; card.accessibilityIdentifier = @"Walltok.profile.statistics"; objc_setAssociatedObject(root, &WTStatsCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-            if (card.superview != parent) { [card removeFromSuperview]; [parent insertSubview:card atIndex:0]; }
-            card.backgroundColor = [UIColor colorWithRed:0.035 green:0.09 blue:0.13 alpha:0.70]; card.layer.cornerRadius = 18;
-            card.frame = CGRectInset(frame, -8, -8);
-        } else { [card removeFromSuperview]; objc_setAssociatedObject(root, &WTStatsCardKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-    }
+    [self styleProfileChrome:root labels:labels tabs:tabs enabled:enabled];
 }
+- (void)profileSettings:(UIButton *)button { GGPresentSettings(WTPresenter(button)); }
+- (UIView *)commonParent:(NSArray<UIView *> *)views root:(UIView *)root {
+    UIView *parent=views.firstObject.superview;
+    while(parent && parent!=root) { BOOL common=YES; for(UIView *view in views) if(![view isDescendantOfView:parent]) common=NO; if(common) break; parent=parent.superview; }
+    return parent ?: root;
+}
+- (void)styleAction:(UIView *)view enabled:(BOOL)enabled {
+    NSDictionary *saved=objc_getAssociatedObject(view,&STActionKey);
+    if(enabled && !saved) {saved=@{@"background":objc_getAssociatedObject(view,&WTCanvasKey) ?: view.backgroundColor ?: NSNull.null,@"radius":@(view.layer.cornerRadius),@"border":@(view.layer.borderWidth),@"color":view.layer.borderColor ? (id)[UIColor colorWithCGColor:view.layer.borderColor]:NSNull.null}; objc_setAssociatedObject(view,&STActionKey,saved,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    if(enabled) {view.backgroundColor=[UIColor colorWithRed:0.36 green:0.47 blue:0.57 alpha:0.65]; view.layer.cornerRadius=12; view.layer.borderWidth=0.5; view.layer.borderColor=[UIColor colorWithWhite:1 alpha:0.12].CGColor;}
+    else if(saved) {view.backgroundColor=saved[@"background"]==NSNull.null ? nil:saved[@"background"]; view.layer.cornerRadius=[saved[@"radius"] doubleValue]; view.layer.borderWidth=[saved[@"border"] doubleValue]; view.layer.borderColor=saved[@"color"]==NSNull.null ? nil:((UIColor *)saved[@"color"]).CGColor; objc_setAssociatedObject(view,&STActionKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+}
+- (void)styleProfileChrome:(UIView *)root labels:(NSArray<UILabel *> *)labels tabs:(UIView *)tabs enabled:(BOOL)enabled {
+    NSMutableArray<UIView *> *captions=[NSMutableArray array]; UILabel *edit=nil;
+    for(UILabel *label in labels) {
+        NSString *text=[label.text lowercaseString];
+        if([@[@"подписки",@"подписчиков",@"подписчики",@"лайки",@"following",@"followers",@"likes"] containsObject:text]) [captions addObject:label];
+        if([text isEqual:@"изменить профиль"] || [text isEqual:@"edit profile"]) edit=label;
+    }
+    UIView *card=objc_getAssociatedObject(root,&WTStatsCardKey);
+    if(enabled && captions.count==3) {
+        NSMutableArray<UIView *> *parts=[captions mutableCopy];
+        // Pair visible numeric labels with captions by geometry, not an unknown model layout.
+        for(UILabel *caption in captions) {
+            CGRect captionFrame=[caption convertRect:caption.bounds toView:root]; UILabel *best=nil; CGFloat distance=CGFLOAT_MAX;
+            for(UILabel *candidate in labels) {
+                NSString *text=candidate.text;
+                if(!text.length || text.length>20 || [text rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location==NSNotFound || [text hasPrefix:@"@"]) continue;
+                CGRect numberFrame=[candidate convertRect:candidate.bounds toView:root];
+                CGFloat dy=CGRectGetMinY(captionFrame)-CGRectGetMaxY(numberFrame),dx=fabs(CGRectGetMidX(captionFrame)-CGRectGetMidX(numberFrame));
+                if(dy>=-2 && dy<=32 && dx<=35 && dy+dx<distance) {best=candidate;distance=dy+dx;}
+            }
+            if(best) [parts addObject:best];
+        }
+        UIView *parent=[self commonParent:parts root:root]; CGRect frame=CGRectNull;
+        for(UIView *part in parts) frame=CGRectUnion(frame,[part convertRect:part.bounds toView:parent]);
+        if(frame.size.width>root.bounds.size.width*0.45 && frame.size.height>15 && frame.size.height<120) {
+            if(!card) {card=[UIView new];card.userInteractionEnabled=NO;card.accessibilityIdentifier=@"Startok.profile.statistics";objc_setAssociatedObject(root,&WTStatsCardKey,card,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+            if(card.superview!=parent) {[card removeFromSuperview];[parent insertSubview:card atIndex:0];}
+            card.backgroundColor=[UIColor colorWithRed:0.025 green:0.075 blue:0.115 alpha:0.8];card.layer.cornerRadius=18;card.frame=CGRectInset(frame,-10,-8);
+        } else {[card removeFromSuperview];objc_setAssociatedObject(root,&WTStatsCardKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    } else {[card removeFromSuperview];objc_setAssociatedObject(root,&WTStatsCardKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    UIView *editControl=edit;
+    while(editControl && editControl!=root && ![editControl isKindOfClass:UIControl.class]) {
+        UIView *next=editControl.superview;
+        if(next.bounds.size.height>80) break; editControl=next;
+    }
+    CGRect editFrame=editControl ? [editControl convertRect:editControl.bounds toView:root]:CGRectZero;
+    if(editControl && editControl!=edit && editFrame.size.height>=28 && editFrame.size.height<=70) [self styleAction:editControl enabled:enabled];
+    // Style original adjacent action controls; their actual handlers stay untouched.
+    NSMutableArray *stack=[NSMutableArray arrayWithObject:root];NSUInteger budget=900;
+    while(stack.count && budget--) {
+        UIView *view=stack.lastObject;[stack removeLastObject];
+        if([view.accessibilityIdentifier hasPrefix:@"Startok."]) continue;
+        CGRect frame=[view convertRect:view.bounds toView:root];
+        BOOL action=[view isKindOfClass:UIControl.class] && frame.size.width>=25 && frame.size.height>=28 && frame.size.height<=65 && fabs(CGRectGetMidY(frame)-CGRectGetMidY(editFrame))<15;
+        BOOL topIcon=[view isKindOfClass:UIControl.class] && frame.origin.x>root.bounds.size.width*0.7 && frame.origin.y<95 && frame.size.width<=52 && frame.size.height<=52;
+        if(edit && (action || topIcon)) {
+            [self styleAction:view enabled:enabled];
+            NSMutableArray *images=[NSMutableArray arrayWithArray:view.subviews];NSUInteger limit=40;
+            while(images.count && limit--) {UIView *image=images.lastObject;[images removeLastObject]; if([image isKindOfClass:UIImageView.class] && image.bounds.size.width<=36 && image.bounds.size.height<=36) {
+                UIImageView *icon=(UIImageView *)image; NSDictionary *original=objc_getAssociatedObject(icon,&WTIconKey);
+                if(enabled && !original) {original=@{@"image":icon.image ?: NSNull.null,@"tint":icon.tintColor ?: NSNull.null};objc_setAssociatedObject(icon,&WTIconKey,original,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+                if(enabled) {icon.image=[icon.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];icon.tintColor=UIColor.whiteColor;}
+                else if(original) {icon.image=original[@"image"]==NSNull.null ? nil:original[@"image"];icon.tintColor=original[@"tint"]==NSNull.null ? nil:original[@"tint"];objc_setAssociatedObject(icon,&WTIconKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+            } if(images.count+image.subviews.count<40)[images addObjectsFromArray:image.subviews];}
+        }
+        if(stack.count+view.subviews.count<900)[stack addObjectsFromArray:view.subviews];
+    }
+    UIButton *entry=objc_getAssociatedObject(root,&STProfileButtonKey);
+    BOOL placed=NO;
+    if(enabled && edit && tabs) {
+        CGRect tabFrame=[tabs convertRect:tabs.bounds toView:root];
+        CGRect proposed=CGRectMake(16,tabFrame.origin.y-44,MAX(0,root.bounds.size.width-32),36);
+        BOOL clear=proposed.origin.y>=CGRectGetMaxY(editFrame)+8 && proposed.size.width>=200;
+        for(UILabel *label in labels) if(!label.hidden && label.alpha>0.01 && label.text.length && CGRectIntersectsRect(CGRectInset(proposed,0,-2),[label convertRect:label.bounds toView:root])) clear=NO;
+        if(clear) {
+            if(!entry) {entry=[STProfileEntry new];entry.accessibilityIdentifier=@"Startok.profile.settings";entry.backgroundColor=[UIColor colorWithWhite:1 alpha:0.12];entry.layer.cornerRadius=16;[entry setTitle:@"Startok mode" forState:UIControlStateNormal];
+            if(@available(iOS 13.0,*)) [entry setImage:[UIImage systemImageNamed:@"cloud.fill"] forState:UIControlStateNormal];
+            entry.tintColor=[UIColor colorWithRed:0.65 green:0.85 blue:1 alpha:1]; UILabel *arrow=[UILabel new];arrow.tag=117;arrow.text=@"›";arrow.textColor=UIColor.whiteColor;arrow.font=[UIFont systemFontOfSize:22];arrow.userInteractionEnabled=NO;[entry addSubview:arrow];[entry setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];entry.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];[entry addTarget:self action:@selector(profileSettings:) forControlEvents:UIControlEventTouchUpInside];objc_setAssociatedObject(root,&STProfileButtonKey,entry,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+            UIView *parent=[self commonParent:@[edit,tabs] root:root]; if(entry.superview!=parent)[parent addSubview:entry];entry.frame=[root convertRect:proposed toView:parent];entry.hidden=NO;placed=YES;
+        }
+    }
+    if(!placed) entry.hidden=YES;
+}
+
 - (BOOL)supportsFeature:(NSString *)identifier {
     if ([@[@"modeIcon", @"material", @"radius"] containsObject:identifier]) {
         for (UIView *bar in self.bars) if (objc_getAssociatedObject(bar, &WTBottomKey)) return YES;

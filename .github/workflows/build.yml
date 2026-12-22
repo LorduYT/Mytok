@@ -1,4 +1,4 @@
-name: WALLTOK 9.0 — Xcode IPA
+name: STARTOK 10.0 — Xcode IPA
 on:
   workflow_dispatch:
 permissions:

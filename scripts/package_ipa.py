@@ -136,6 +136,7 @@ def package(base, module, output, config_path):
             modified = inject_load_command(archive.read(root + "TikTok"), config["load_path"])
             if not isinstance(info.get("NSFaceIDUsageDescription"), str) or not info["NSFaceIDUsageDescription"].strip():
                 info["NSFaceIDUsageDescription"] = "Разблокировка TikTok через Face ID в Ghost Mode."
+            info["CFBundleDisplayName"] = "Startok"
             modified_plist = plistlib.dumps(info, fmt=plistlib.FMT_BINARY, sort_keys=False)
             with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as target:
                 for member in archive.infolist():
