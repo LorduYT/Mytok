@@ -4,16 +4,49 @@
 #import "GGPrivacy.h"
 #import "GGNativeBridge.h"
 #import "GGGuide.h"
+#import "GGWalltok.h"
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
-static char GGNativeOwnerKey;
 
-@interface GGSettings () <UISearchResultsUpdating, UIDocumentPickerDelegate>
+@interface WTSettingsCell : UITableViewCell
+@property(nonatomic) BOOL firstRow, lastRow;
+@property(nonatomic, strong) UIView *plate, *line;
+@end
+@implementation WTSettingsCell
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
+    self = [super initWithStyle:style reuseIdentifier:identifier];
+    if (self) {
+        _plate = [UIView new]; _plate.userInteractionEnabled = NO;
+        _plate.backgroundColor = [UIColor colorWithRed:0.065 green:0.11 blue:0.15 alpha:1];
+        [self insertSubview:_plate atIndex:0];
+        _line = [UIView new]; _line.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
+        [self.contentView addSubview:_line];
+    }
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat width = self.contentView.bounds.size.width, height = self.contentView.bounds.size.height;
+    self.plate.frame = CGRectMake(14, 0, self.bounds.size.width-28, height);
+    self.plate.layer.cornerRadius = (self.firstRow || self.lastRow) ? 14 : 0;
+    self.plate.layer.maskedCorners = (self.firstRow ? kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner : 0) | (self.lastRow ? kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner : 0);
+    self.imageView.frame = CGRectMake(28, (height-24)/2, 24, 24);
+    self.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    CGFloat end = MIN(width-20, self.accessoryView ? self.accessoryView.frame.origin.x-10 : width-16);
+    CGFloat textWidth = MAX(30, end-66);
+    self.textLabel.frame = CGRectMake(66, height > 80 ? 10 : 12, textWidth, height > 80 ? 44 : 24);
+    self.detailTextLabel.frame = CGRectMake(66, height > 80 ? 56 : 35, textWidth, height > 80 ? height-62 : 19);
+    self.line.frame = CGRectMake(66, height-0.5, MAX(0, width-80), 0.5);
+    self.line.hidden = self.lastRow;
+}
+@end
+
+@interface GGSettings () <UISearchBarDelegate, UIDocumentPickerDelegate>
 @property(nonatomic, copy) NSString *page;
 @property(nonatomic, strong) NSArray<NSDictionary *> *rows;
-@property(nonatomic, strong) UISearchController *search;
+@property(nonatomic, strong) UISearchBar *search;
 - (instancetype)initWithPage:(NSString *)page;
 @end
 
@@ -24,19 +57,14 @@ static NSDictionary *GGRow(NSString *identifier, NSString *title, NSString *deta
 static NSArray<NSDictionary *> *GGCategories(void) {
     return @[
         GGRow(@"appearance", @"Оформление", @"Акцент, синяя панель, шрифт", @"category", @"paintpalette.fill"),
-        GGRow(@"profile", @"Профиль", @"Sky Slate, аватар и украшения", @"category", @"person.crop.circle.fill"),
-        GGRow(@"feed", @"Лента и видео", @"Воспроизведение и параметры ленты", @"category", @"play.rectangle.fill"),
-        GGRow(@"chats", @"Чаты", @"Сообщения и защита", @"category", @"bubble.left.and.bubble.right.fill"),
-        GGRow(@"comments", @"Комментарии", @"Текст, загрузка и голосовые", @"category", @"text.bubble.fill"),
-        GGRow(@"streaks", @"Огонёк", @"Продление и визуальные огоньки", @"category", @"flame.fill"),
-        GGRow(@"ghost", @"Приватность", @"Призрак и локальная защита экрана", @"category", @"eye.slash.fill"),
-        GGRow(@"downloads", @"Скачивание", @"Без водяного знака • настройки DarkTik", @"category", @"arrow.down.circle.fill"),
+        GGRow(@"profile", @"Профиль", @"Sky Slate, аватар и шрифт", @"category", @"person.crop.circle.fill"),
+        GGRow(@"feed", @"Лента и видео", @"Исходные настройки DarkTik", @"category", @"play.rectangle.fill"),
+        GGRow(@"streaks", @"Огонёк", @"Локальное украшение профиля", @"category", @"flame.fill"),
+        GGRow(@"ghost", @"Режим призрака", @"Экран, блокировка и локальная приватность", @"category", @"eye.slash.fill"),
         GGRow(@"decorations", @"Украшения", @"Радужный ник, метки и счётчики", @"category", @"sparkles"),
-        GGRow(@"sync", @"Синхронизация", @"Обмен темами и совместимость", @"category", @"arrow.triangle.2.circlepath"),
+        GGRow(@"sync", @"Темы", @"Сохранение и импорт оформления", @"category", @"arrow.triangle.2.circlepath"),
         GGRow(@"assistant", @"Помощник", @"Справочник по функциям с озвучкой", @"category", @"questionmark.bubble.fill"),
-        GGRow(@"ads", @"Реклама", @"Параметры исходного мода", @"category", @"shield.lefthalf.filled"),
-        GGRow(@"interaction", @"Действия", @"Ссылки, подтверждения и очистка", @"category", @"hand.tap.fill"),
-        GGRow(@"other", @"Другие настройки DarkTik", @"Остальные найденные параметры", @"category", @"slider.horizontal.3"),
+        GGRow(@"interaction", @"Действия", @"Открытие ссылок в браузере", @"category", @"hand.tap.fill"),
         GGRow(@"favorites", @"Избранное", @"Сохранённые функции", @"category", @"star.fill"),
         GGRow(@"system", @"Система", @"Жесты, диагностика и сброс", @"category", @"gearshape.fill")
     ];
@@ -44,16 +72,21 @@ static NSArray<NSDictionary *> *GGCategories(void) {
 
 static NSArray<NSDictionary *> *GGLocalFeatures(NSString *page) {
     if ([page isEqual:@"ghost"]) return @[
+        GGRow(@"idleCurtain", @"Шторка при бездействии", @"Выключено, 30 секунд, 1 или 5 минут", @"choice", @"timer"),
+        GGRow(@"curtainGesture", @"Шторка тремя пальцами", @"Одно касание тремя пальцами закрывает экран", @"toggle", @"hand.raised.fill"),
+        GGRow(@"lockOnExit", @"Блокировать при уходе из приложения", @"Сразу при потере активности; требуется блокировка приложения", @"toggle", @"lock.shield.fill"),
+        GGRow(@"lockNow", @"Заблокировать сейчас", @"Разблокировка через Face ID, Touch ID или код iOS", @"action", @"lock.circle.fill"),
+        GGRow(@"muteCovered", @"Отключать звук под шторкой", @"Для совместимых видео; звук возвращается после открытия", @"toggle", @"speaker.slash.fill"),
+        GGRow(@"pauseCovered", @"Приостанавливать видео под шторкой", @"Для совместимых видео; запускать снова нужно вручную", @"toggle", @"pause.circle.fill"),
+        GGRow(@"hideProfileName", @"Скрывать ник в профиле", @"Локально закрывает строку @ника", @"toggle", @"person.crop.circle.badge.xmark"),
+        GGRow(@"hideProfileAvatar", @"Скрывать аватар в профиле", @"Локально делает аватар невидимым", @"toggle", @"person.crop.square"),
+        GGRow(@"hideProfileStats", @"Скрывать счётчики профиля", @"Локально закрывает подписки, подписчиков и лайки", @"toggle", @"chart.bar.fill"),
+        GGRow(@"clearClipboard", @"Очистить буфер обмена", @"Удаляет текущее содержимое системного буфера", @"action", @"doc.on.clipboard"),
         GGRow(@"switcherShield", @"Скрывать предпросмотр", @"Шторка при сворачивании приложения", @"toggle", @"rectangle.on.rectangle"),
         GGRow(@"recordingShield", @"Шторка при записи экрана", @"Закрывать содержимое при захвате или трансляции экрана", @"toggle", @"record.circle"),
         GGRow(@"authLock", @"Блокировка приложения", @"Face ID, Touch ID или код-пароль iOS", @"toggle", @"lock.fill"),
         GGRow(@"lockDelay", @"Задержка блокировки", @"Сколько можно находиться в фоне до блокировки", @"choice", @"timer"),
         GGRow(@"curtain", @"Закрыть экран сейчас", @"Нажатие на шторку возвращает к приложению", @"action", @"eye.slash"),
-        GGRow(@"receipt", @"Не отправлять прочтение", @"Недоступно: отправка подтверждений на этой сборке не исследована", @"pending", @"message.fill"),
-        GGRow(@"deletedMessages", @"Сохранять удалённые сообщения", @"Недоступно: получение и удаление сообщений не исследованы", @"pending", @"tray.full.fill"),
-        GGRow(@"offlinePresence", @"Показывать, что я вышел", @"Недоступно: обработчики сетевого статуса не подтверждены", @"pending", @"person.crop.circle.badge.xmark"),
-        GGRow(@"hideTyping", @"Скрывать «печатает»", @"Недоступно: отправка состояния набора ещё не исследована", @"pending", @"ellipsis.bubble"),
-        GGRow(@"privateProfileViews", @"Скрытый просмотр профилей", @"Недоступно: регистрация просмотров на сервере не исследована", @"pending", @"person.crop.rectangle")
     ];
     if ([page isEqual:@"appearance"]) return @[
         GGRow(@"profileGradient", @"Градиент профиля", @"Sky Slate: диагональ, вертикаль или однотонный фон", @"choice", @"square.fill"),
@@ -74,40 +107,22 @@ static NSArray<NSDictionary *> *GGLocalFeatures(NSString *page) {
         GGRow(@"rainbowNames", @"Радужный ник", @"Локальный градиент на нике в профиле", @"toggle", @"rainbow"),
         GGRow(@"profileBadge", @"Метка Walltok", @"Локальная галочка Walltok; не статус администратора TikTok", @"toggle", @"checkmark.seal"),
         GGRow(@"visualLikes", @"Множитель лайков профиля", @"Только отображение распознанного счётчика; серверные числа сохраняются", @"choice", @"heart.fill"),
-        GGRow(@"visualViews", @"Множитель просмотров видео", @"Недоступно: точный элемент счётчика видео не подтверждён", @"pending", @"eye"),
-        GGRow(@"likeAnimation", @"Анимация лайка", @"Недоступно: обработчик анимации этой сборки не подтверждён", @"pending", @"heart.circle")
     ];
     if ([page isEqual:@"streaks"]) return @[
         GGRow(@"visualFlame", @"Визуальный огонёк", @"Локальное украшение рядом с ником; не продлевает серию", @"toggle", @"flame.fill"),
-        GGRow(@"autoStreak", @"Автопродление огонька", @"Недоступно: протокол продления не исследован", @"pending", @"flame"),
-        GGRow(@"offlineStreak", @"Продление с закрытым приложением", @"Недоступно: нужен серверный механизм и подтверждённая авторизация", @"pending", @"clock.arrow.circlepath"),
-        GGRow(@"streakStory", @"Огонёк в истории чата", @"Недоступно: публикация истории не подключена", @"pending", @"bubble.left")
-    ];
-    if ([page isEqual:@"chats"]) return @[
-        GGRow(@"chatLock", @"Защита отдельного чата", @"Недоступно: вход в конкретный чат не подтверждён. Блокировка всего приложения есть в «Приватность»", @"pending", @"lock.shield"),
-        GGRow(@"deletedChat", @"История удалённых сообщений", @"Недоступно: требуется получать и сохранять сообщения до удаления", @"pending", @"tray.full")
-    ];
-    if ([page isEqual:@"comments"]) return @[
-        GGRow(@"voiceComments", @"Голосовые в комментариях", @"Недоступно: отправка такого типа комментария не подключена", @"pending", @"mic.fill"),
-        GGRow(@"allComments", @"Открывать все комментарии", @"Недоступно: загрузка страниц комментариев не подключена", @"pending", @"text.bubble"),
-        GGRow(@"fullComments", @"Длинные комментарии целиком", @"Недоступно: источник полного текста и сворачивание не подтверждены", @"pending", @"text.alignleft"),
-        GGRow(@"wordFilters", @"Запрещённые слова", @"Недоступно: фильтр не подключён; серверную модерацию локальный переключатель не отключает", @"pending", @"text.badge.xmark")
     ];
     if ([page isEqual:@"feed"]) return @[
-        GGRow(@"videoFPS", @"Видео 60 / 120 FPS", @"Недоступно: частота экрана не создаёт дополнительные кадры в исходном видео", @"pending", @"speedometer")
+        GGRow(@"nativeSettings", @"Открыть настройки DarkTik", @"Исходные функции видео, рекламы и скачивания", @"action", @"play.rectangle.fill")
     ];
     if ([page isEqual:@"sync"]) return @[
         GGRow(@"exportTheme", @"Поделиться темой", @"Экспорт визуальных настроек в JSON", @"action", @"square.and.arrow.up"),
         GGRow(@"importTheme", @"Импортировать тему", @"Загрузить настройки оформления из JSON", @"action", @"square.and.arrow.down"),
-        GGRow(@"liveSync", @"Синхронизация между пользователями", @"Недоступно: общий сервер и учётные записи Walltok не подключены", @"pending", @"person.2.fill")
     ];
     if ([page isEqual:@"assistant"]) return @[
         GGRow(@"guide", @"Помощник по функциям", @"Офлайн-поиск объяснений и озвучка системным голосом", @"action", @"questionmark.bubble"),
-        GGRow(@"cloudAI", @"Облачный ИИ и особый голос", @"Не подключены: нужен провайдер и отдельная настройка голоса. Офлайн-справочник доступен выше", @"pending", @"waveform")
     ];
     if ([page isEqual:@"interaction"]) return @[
         GGRow(@"openLink", @"Открыть ссылку", @"Вручную открыть HTTP/HTTPS-ссылку в браузере", @"action", @"link"),
-        GGRow(@"bulkDelete", @"Очистить репосты, лайки и сохранённое", @"Недоступно: операции аккаунта не подключены; ничего не удаляется автоматически", @"pending", @"trash")
     ];
     if ([page isEqual:@"system"]) return @[
         GGRow(@"gesture", @"Открывать двумя пальцами", @"Удержание экрана в течение секунды", @"toggle", @"hand.point.up.left.fill"),
@@ -122,37 +137,36 @@ static NSArray<NSDictionary *> *GGLocalFeatures(NSString *page) {
 void GGPresentSettings(UIViewController *presenter) {
     if (!NSThread.isMainThread || !presenter || presenter.presentedViewController || [presenter isKindOfClass:GGSettings.class]) return;
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:[[GGSettings alloc] initWithPage:@"root"]];
-    navigation.modalPresentationStyle = UIModalPresentationPageSheet;
+    navigation.modalPresentationStyle = UIModalPresentationFullScreen;
     [presenter presentViewController:navigation animated:YES completion:nil];
 }
 
 @implementation GGSettings
 - (instancetype)init { return [self initWithPage:@"root"]; }
 - (instancetype)initWithPage:(NSString *)page {
-    UITableViewStyle style = UITableViewStyleGrouped;
-    if (@available(iOS 13.0, *)) style = UITableViewStyleInsetGrouped;
+    UITableViewStyle style = UITableViewStylePlain;
     self = [super initWithStyle:style];
     if (self) self.page = page;
     return self;
 }
 
 - (NSArray<NSDictionary *> *)featuresForPage:(NSString *)page {
-    NSMutableArray *result = [GGLocalFeatures(page) mutableCopy];
-    for (GGNativeFeature *feature in GGNativeBridge.shared.features) {
-        if (![feature.category isEqual:page]) continue;
-        NSMutableDictionary *row = [GGRow([@"native:" stringByAppendingString:feature.key], feature.title,
-            @"Настройка DarkTik · действие на устройстве ещё не проверено", @"native", @"slider.horizontal.3") mutableCopy];
-        row[@"feature"] = feature;
-        [result addObject:row];
+    NSMutableArray *result = [NSMutableArray array];
+    for (NSDictionary *row in GGLocalFeatures(page)) {
+        if ([@[@"muteCovered", @"pauseCovered"] containsObject:row[@"id"]] && ![GGPrivacy.shared hasSupportedPlayer]) continue;
+        if ([GGWalltok.shared supportsFeature:row[@"id"]]) [result addObject:row];
     }
     return result;
 }
 
 - (NSArray<NSDictionary *> *)allFeatures {
     NSMutableArray *result = [NSMutableArray array];
+    NSMutableSet *identifiers = [NSMutableSet set];
     for (NSDictionary *category in GGCategories()) {
         NSString *identifier = category[@"id"];
-        if (![identifier isEqual:@"favorites"]) [result addObjectsFromArray:[self featuresForPage:identifier]];
+        if (![identifier isEqual:@"favorites"]) for (NSDictionary *row in [self featuresForPage:identifier]) {
+            if (![identifiers containsObject:row[@"id"]]) { [result addObject:row]; [identifiers addObject:row[@"id"]]; }
+        }
     }
     return result;
 }
@@ -166,20 +180,21 @@ void GGPresentSettings(UIViewController *presenter) {
 }
 
 - (void)reloadRows {
-    NSString *query = [self.search.searchBar.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *query = [self.search.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     BOOL searching = query.length > 0;
     NSArray *source = searching ? [self allFeatures] : [self.page isEqual:@"root"] ? GGCategories() :
         [self.page isEqual:@"favorites"] ? [self allFeatures] : [self featuresForPage:self.page];
     NSMutableArray *filtered = [NSMutableArray array];
     NSArray *favorites = [self favoriteIDs];
     for (NSDictionary *row in source) {
+        if ([row[@"kind"] isEqual:@"category"] && ![@[@"favorites", @"system"] containsObject:row[@"id"]] && ![self featuresForPage:row[@"id"]].count) continue;
         if (!searching && [self.page isEqual:@"favorites"] && ![favorites containsObject:row[@"id"]]) continue;
         NSString *text = [NSString stringWithFormat:@"%@ %@", row[@"title"], row[@"detail"]];
         if (searching && [text rangeOfString:query options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location == NSNotFound) continue;
         [filtered addObject:row];
     }
     self.rows = filtered;
-    self.tableView.rowHeight = [self.page isEqual:@"root"] ? 68 : GGFlag(@"compact", NO) ? 76 : 94;
+    self.tableView.rowHeight = [self.page isEqual:@"root"] && !searching ? 64 : GGFlag(@"compact", NO) ? 104 : 116;
     self.tableView.tintColor = GGAccent();
     self.tableView.tableFooterView = [self footer];
     [self.tableView reloadData];
@@ -192,65 +207,98 @@ void GGPresentSettings(UIViewController *presenter) {
     label.textAlignment = NSTextAlignmentCenter;
     label.textColor = [UIColor colorWithWhite:0.54 alpha:1];
     if (!self.rows.count) label.text = [self.page isEqual:@"favorites"] ? @"Пока пусто. Смахните функцию влево,\nчтобы добавить её в избранное." : @"Совместимые параметры не найдены.\nИсходное меню доступно в разделе «Система».";
-    else label.text = [self.page isEqual:@"ghost"] ? @"Защита экрана действует локально.\nОна не скрывает сетевую активность, онлайн или просмотры.\nШторка записи реагирует на уведомления iOS." : @"Walltok mode · TikTok 34.1.0\nСмахните функцию влево, чтобы добавить в избранное.";
+    else label.text = [self.page isEqual:@"ghost"] ? @"Защита экрана действует локально.\nОна не скрывает сетевую активность, онлайн или просмотры.\nШторка записи реагирует на уведомления iOS." : @"Walltok mode · TikTok 34.1.0\nНастройки профиля появляются после открытия профиля.\nСмахните функцию влево для избранного.";
     return label;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    [GGNativeBridge.shared load];
     self.title = @"Настройки мода";
     for (NSDictionary *category in GGCategories()) if ([category[@"id"] isEqual:self.page]) self.title = category[@"title"];
     if (@available(iOS 13.0, *)) self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.view.backgroundColor = [UIColor colorWithRed:0.20 green:0.28 blue:0.33 alpha:1];
     self.tableView.backgroundColor = self.view.backgroundColor;
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    if (@available(iOS 15.0, *)) self.tableView.sectionHeaderTopPadding = 0;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.navigationController.navigationBar.prefersLargeTitles = NO;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    [self configureNavigation];
     if ([self.page isEqual:@"root"]) {
-        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
-        self.search = [[UISearchController alloc] initWithSearchResultsController:nil];
-        self.search.searchResultsUpdater = self;
-        self.search.obscuresBackgroundDuringPresentation = NO;
-        self.search.searchBar.placeholder = @"Поиск по настройкам";
-        self.navigationItem.searchController = self.search;
-        self.navigationItem.hidesSearchBarWhenScrolling = NO;
-        self.definesPresentationContext = YES;
-        UILabel *hero = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 320, 70)];
-        hero.text = @"  ☁  walltok\n  Walltok mode • настройки мода";
-        hero.numberOfLines = 2;
-        hero.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
-        hero.textColor = [UIColor colorWithWhite:0.65 alpha:1];
-        self.tableView.tableHeaderView = hero;
+        UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
+        close.frame = CGRectMake(0, 0, 34, 34);
+        close.backgroundColor = [UIColor colorWithRed:0.06 green:0.12 blue:0.16 alpha:1];
+        close.layer.cornerRadius = 17;
+        close.accessibilityLabel = @"Закрыть настройки";
+        [close setTitle:@"×" forState:UIControlStateNormal];
+        close.titleLabel.font = [UIFont systemFontOfSize:28 weight:UIFontWeightLight];
+        [close addTarget:self action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
+        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:close];
+        UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 156)];
+        self.search = [[UISearchBar alloc] initWithFrame:CGRectMake(12, 4, header.bounds.size.width - 24, 48)];
+        self.search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        self.search.delegate = self;
+        self.search.searchBarStyle = UISearchBarStyleMinimal;
+        self.search.placeholder = @"Поиск по настройкам";
+        [header addSubview:self.search];
+        UIView *icon = [[UIView alloc] initWithFrame:CGRectMake(16, 76, 48, 48)];
+        icon.backgroundColor = [UIColor colorWithRed:0.57 green:0.82 blue:0.95 alpha:1];
+        icon.layer.cornerRadius = 14;
+        UIImageView *cloud = [[UIImageView alloc] initWithFrame:CGRectMake(10, 10, 28, 28)];
+        if (@available(iOS 13.0, *)) cloud.image = [UIImage systemImageNamed:@"cloud.fill"];
+        cloud.tintColor = [UIColor colorWithRed:0.20 green:0.59 blue:0.79 alpha:1];
+        cloud.contentMode = UIViewContentModeScaleAspectFit;
+        [icon addSubview:cloud]; [header addSubview:icon];
+        UILabel *brand = [[UILabel alloc] initWithFrame:CGRectMake(78, 76, 230, 29)];
+        brand.text = @"walltok"; brand.font = [UIFont systemFontOfSize:25 weight:UIFontWeightBold]; brand.textColor = UIColor.whiteColor;
+        [header addSubview:brand];
+        UILabel *version = [[UILabel alloc] initWithFrame:CGRectMake(78, 106, 230, 18)];
+        version.text = @"версия 9.0 · Sky Slate"; version.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium]; version.textColor = [UIColor colorWithWhite:0.65 alpha:1];
+        [header addSubview:version];
+        self.tableView.tableHeaderView = header;
     }
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(preferencesChanged:) name:GGThemeChangedNotification object:nil];
     [self reloadRows];
 }
 
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reloadRows]; }
+- (void)configureNavigation {
+    UINavigationBar *bar = self.navigationController.navigationBar;
+    bar.translucent = NO;
+    bar.tintColor = UIColor.whiteColor;
+    bar.barTintColor = self.view.backgroundColor;
+    bar.titleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
+    if (@available(iOS 13.0, *)) {
+        UINavigationBarAppearance *appearance = [UINavigationBarAppearance new];
+        [appearance configureWithOpaqueBackground];
+        appearance.backgroundColor = self.view.backgroundColor;
+        appearance.shadowColor = UIColor.clearColor;
+        appearance.titleTextAttributes = bar.titleTextAttributes;
+        bar.standardAppearance = appearance; bar.scrollEdgeAppearance = appearance;
+    }
+}
+
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self configureNavigation]; [self reloadRows]; }
 - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (void)preferencesChanged:(NSNotification *)note { [self reloadRows]; }
-- (void)updateSearchResultsForSearchController:(UISearchController *)controller { [self reloadRows]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return self.rows.count; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return 1; }
-- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section { return [self.page isEqual:@"root"] ? 0.1 : 4; }
-- (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section { return [self.page isEqual:@"root"] ? 0.1 : 4; }
+- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText { [self reloadRows]; }
+- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar { [searchBar resignFirstResponder]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 1; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return self.rows.count; }
+- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section { return 0.01; }
+- (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section { return 0.01; }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    NSDictionary *row = self.rows[indexPath.section];
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    cell.backgroundColor = [UIColor colorWithRed:0.065 green:0.11 blue:0.15 alpha:0.98];
-    cell.layer.cornerRadius = [self.page isEqual:@"root"] ? 8 : 18;
-    cell.layer.borderWidth = 0.6;
-    cell.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.09].CGColor;
-    cell.layer.masksToBounds = YES;
+    NSDictionary *row = self.rows[indexPath.row];
+    WTSettingsCell *cell = [[WTSettingsCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    cell.backgroundColor = UIColor.clearColor;
+    cell.firstRow = indexPath.row == 0; cell.lastRow = (NSUInteger)indexPath.row + 1 == self.rows.count;
     cell.textLabel.text = row[@"title"];
     cell.textLabel.numberOfLines = 2;
     cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
     cell.textLabel.textColor = UIColor.whiteColor;
     cell.detailTextLabel.text = row[@"detail"];
-    cell.detailTextLabel.numberOfLines = 2;
+    cell.detailTextLabel.numberOfLines = 3;
     cell.detailTextLabel.font = [UIFont systemFontOfSize:11.5];
     cell.detailTextLabel.textColor = [UIColor colorWithWhite:0.60 alpha:1];
     if (@available(iOS 13.0, *)) cell.imageView.image = [UIImage systemImageNamed:row[@"symbol"]];
@@ -265,23 +313,6 @@ void GGPresentSettings(UIViewController *presenter) {
         control.onTintColor = GGAccent();
         [control addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = control;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    } else if ([kind isEqual:@"native"]) {
-        UISwitch *control = [GGNativeBridge.shared controlForFeature:row[@"feature"]];
-        if (control) {
-            GGNativeFeature *feature = row[@"feature"];
-            // UIControl does not retain its targets. Keep DarkTik's original
-            // target cell alive for exactly as long as this wrapper cell.
-            objc_setAssociatedObject(cell, &GGNativeOwnerKey, feature.nativeCell, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            control.onTintColor = GGAccent();
-            cell.accessoryView = control;
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        } else {
-            cell.detailTextLabel.text = @"Открыть в исходных настройках DarkTik";
-            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        }
-    } else if ([kind isEqual:@"pending"]) {
-        cell.textLabel.textColor = [UIColor colorWithWhite:0.52 alpha:1];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
@@ -374,6 +405,7 @@ void GGPresentSettings(UIViewController *presenter) {
     else if ([key isEqual:@"visualLikes"]) { titles = @[@"Без изменений", @"×2", @"×5", @"×10"]; values = @[@1, @2, @5, @10]; }
     else if ([key isEqual:@"profileGradient"]) { titles = @[@"Однотонный", @"Диагональ Sky Slate", @"Вертикальный"]; values = @[@0, @1, @2]; }
     else if ([key isEqual:@"modeIcon"]) { titles = @[@"Облако", @"Луна", @"Огонёк"]; values = @[@0, @1, @2]; }
+    else if ([key isEqual:@"idleCurtain"]) { titles = @[@"Выключено", @"30 секунд", @"1 минута", @"5 минут"]; values = @[@0,@30,@60,@300]; }
     else { titles = @[@"Сразу", @"30 секунд", @"1 минута", @"5 минут"]; values = @[@0, @30, @60, @300]; }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:row[@"title"] message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSUInteger i = 0; i < titles.count; ++i) {
@@ -390,8 +422,9 @@ void GGPresentSettings(UIViewController *presenter) {
 - (void)shareDiagnostics:(UIView *)anchor {
     NSMutableArray *keys = [NSMutableArray array];
     for (GGNativeFeature *feature in GGNativeBridge.shared.features) [keys addObject:feature.key];
-    NSString *text = [NSString stringWithFormat:@"Walltok mode v8\nTikTok 34.1.0 (341018)\niOS: %@\nNative preference models: %@\nGlass: %@\nRead-receipt blocking: unavailable\nDeleted-message archive: unavailable\nNo message contents or account identifiers included.\n",
+    NSString *text = [NSString stringWithFormat:@"Walltok mode v9.0\nTikTok 34.1.0 (341018)\niOS: %@\nNative preference models: %@\nGlass: %@\nRead-receipt blocking: unavailable\nDeleted-message archive: unavailable\nNo message contents or account identifiers included.\n",
         UIDevice.currentDevice.systemVersion, keys, GGEnabled() ? @"on" : @"off"];
+    text = [text stringByAppendingString:[GGWalltok.shared interfaceDiagnostics]];
     UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[text] applicationActivities:nil];
     share.popoverPresentationController.sourceView = anchor ?: self.view;
     share.popoverPresentationController.sourceRect = (anchor ?: self.view).bounds;
@@ -400,15 +433,16 @@ void GGPresentSettings(UIViewController *presenter) {
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    NSDictionary *row = self.rows[indexPath.section];
+    NSDictionary *row = self.rows[indexPath.row];
     NSString *kind = row[@"kind"], *identifier = row[@"id"];
     UIView *anchor = [tableView cellForRowAtIndexPath:indexPath];
     if ([kind isEqual:@"category"]) {
         if (GGFlag(@"haptics", YES)) [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
         [self.navigationController pushViewController:[[GGSettings alloc] initWithPage:identifier] animated:YES];
     } else if ([kind isEqual:@"choice"]) [self choose:row anchor:anchor];
-    else if ([kind isEqual:@"pending"]) [self message:row[@"detail"]];
+    
     else if ([kind isEqual:@"native"] || [identifier isEqual:@"nativeSettings"]) {
+        [GGNativeBridge.shared load];
         UIViewController *native = GGNativeBridge.shared.controller;
         if (native && !native.parentViewController && !native.presentingViewController) [self.navigationController pushViewController:native animated:YES];
         else if (!native) [self message:@"Исходное меню DarkTik не обнаружено."];
@@ -416,6 +450,13 @@ void GGPresentSettings(UIViewController *presenter) {
     else if ([identifier isEqual:@"exportTheme"]) [self exportTheme:anchor];
     else if ([identifier isEqual:@"importTheme"]) { UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.json"] inMode:UIDocumentPickerModeImport]; picker.delegate = self; [self presentViewController:picker animated:YES completion:nil]; }
     else if ([identifier isEqual:@"openLink"]) [self openLink];
+    else if ([identifier isEqual:@"lockNow"]) { if (![GGPrivacy.shared lockNow]) [self message:@"Сначала настройте код-пароль в настройках iOS."]; }
+    else if ([identifier isEqual:@"clearClipboard"]) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Очистить буфер обмена?" message:@"Текущее содержимое будет удалено." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Очистить" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { UIPasteboard.generalPasteboard.items = @[]; }]];
+        [self presentViewController:alert animated:YES completion:nil];
+    }
     else if ([identifier isEqual:@"curtain"]) [GGPrivacy.shared showManualCurtain];
     else if ([identifier isEqual:@"diagnostics"]) [self shareDiagnostics:anchor];
     else if ([identifier isEqual:@"reset"]) {
@@ -431,7 +472,7 @@ void GGPresentSettings(UIViewController *presenter) {
 }
 
 - (NSArray<UITableViewRowAction *> *)tableView:(UITableView *)tableView editActionsForRowAtIndexPath:(NSIndexPath *)indexPath {
-    NSDictionary *row = self.rows[indexPath.section];
+    NSDictionary *row = self.rows[indexPath.row];
     if ([row[@"kind"] isEqual:@"category"] || [row[@"kind"] isEqual:@"pending"]) return @[];
     NSString *identifier = row[@"id"];
     BOOL saved = [[self favoriteIDs] containsObject:identifier];

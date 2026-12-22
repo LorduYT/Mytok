@@ -89,7 +89,14 @@ __attribute__((constructor)) static void GGInitialize(void) {
             GGLog(@"Hook installation failed; prior steps rolled back");
             return;
         }
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        NSString *revisionKey = [GGPreferencePrefix stringByAppendingString:@"designRevision"];
+        if ([defaults integerForKey:revisionKey] < 9) {
+            NSDictionary *baseline = @{@"enabled": @YES, @"profileGradient": @1, @"avatarShape": @0, @"avatarScale": @1, @"profileFont": @0, @"rainbowNames": @NO, @"profileBadge": @NO, @"visualFlame": @NO, @"accent": @0};
+            for (NSString *key in baseline) [defaults setObject:baseline[key] forKey:[GGPreferencePrefix stringByAppendingString:key]];
+            [defaults setInteger:9 forKey:revisionKey];
+        }
         [[GGPrivacy shared] start];
-        GGLog(@"Walltok mode v8 loaded for 34.1.0 (341018); runtime UI verification required");
+        GGLog(@"Walltok mode v9.0 loaded for 34.1.0 (341018); runtime UI verification required");
     });
 }

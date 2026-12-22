@@ -52,6 +52,10 @@ xcrun --sdk iphoneos otool -L build/GorillaGlass.dylib
 stage="Python isolated tests"
 printf '\nBUILD_STAGE: %s\n' "$stage"
 python3 -m unittest discover -s tests -v
+stage="Isolated UI logic checks"
+printf '\nBUILD_STAGE: %s\n' "$stage"
+xcrun --sdk macosx clang -std=c11 -Wall -Wextra -Werror tests/test_ui_logic.c -o build/ui-logic-tests
+./build/ui-logic-tests
 stage="Mach-O module structure check"
 printf '\nBUILD_STAGE: %s\n' "$stage"
 python3 scripts/check_module.py build/GorillaGlass.dylib

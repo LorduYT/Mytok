@@ -6,7 +6,9 @@ typedef struct { double x, y, width, height; } WTBox;
 
 static inline double WTContentHeight(double height, double safeBottom) {
     if (!isfinite(height) || !isfinite(safeBottom)) return 0;
-    return fmax(0, height - fmax(0, safeBottom));
+    double content = height - fmax(0, safeBottom);
+    // Some custom bars inherit a safe-area inset even though their bounds already exclude it.
+    return content >= 44 ? content : height >= 44 ? height : 0;
 }
 
 static inline WTBox WTPanelBox(double width, double height) {

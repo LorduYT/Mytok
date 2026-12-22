@@ -1,4 +1,4 @@
-name: WALLTOK 8.2 — Xcode IPA
+name: WALLTOK 9.0 — Xcode IPA
 on:
   workflow_dispatch:
 permissions:
@@ -35,3 +35,4 @@ jobs:
             build/build-diagnostic.txt
             build/build-diagnostic.json
             build/module-signing-report.txt
+            build/GorillaGlass.dylib

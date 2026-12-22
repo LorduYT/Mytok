@@ -181,7 +181,7 @@ static char GGOriginalBackgroundKey, GGBarSnapshotKey, GGNavSnapshotKey, GGGlass
     NSString *name = NSStringFromClass(controller.class);
     BOOL host = [name hasPrefix:@"AWE"] || [name hasPrefix:@"TTK"] ||
                 [name hasPrefix:@"TikTok"] || ([name hasPrefix:@"_TtC"] && [name containsString:@"TikTok"]) ||
-                [name hasPrefix:@"DarkAppTik"] || [name hasPrefix:@"GG"];
+                [name hasPrefix:@"DarkAppTik"];
     if (!host) return;
     [self.controllers addObject:controller];
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
@@ -192,7 +192,7 @@ static char GGOriginalBackgroundKey, GGBarSnapshotKey, GGNavSnapshotKey, GGGlass
     [self styleNavigation:controller.navigationController.navigationBar];
     UITabBar *native = controller.tabBarController.tabBar;
     if (native.window) [self styleTabContainer:native];
-    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:controller.view];
+    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:controller.view.window];
     NSUInteger visited = 0;
     while (stack.count && visited++ < 600) {
         UIView *view = stack.lastObject;
