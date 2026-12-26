@@ -1,0 +1,179 @@
+name: TendiesMaker
+options:
+  bundleIdPrefix: com.tendiesmaker
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+configs:
+  Debug: debug
+  Release: release
+targets:
+  TendiesMaker:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: TendiesMaker
+        excludes:
+          - Resources/**
+          - lib/**
+          - LaraReference/**
+          - "**/*.hwx"
+          - "**/*.md"
+          - FUNCTIONS-v34.md
+          - project.yml
+          - .gitignore
+          - TendiesMaker-Bridging-Header.h
+          - TendiesMaker.entitlements
+      - path: TendiesMaker/Resources/GhostReference.jpg
+        buildPhase: resources
+      - path: TendiesMaker/Resources/Devices
+        type: folder
+        buildPhase: resources
+      - path: TendiesMaker/Resources/OffsetsProfiles
+        type: folder
+        buildPhase: resources
+      - path: TendiesMaker/Resources/LaraVarCleanRules.json
+        buildPhase: resources
+      - path: TendiesMaker/Resources/Lara-LICENSE.txt
+        buildPhase: resources
+      - path: TendiesMaker/kexploit/f2leak_tpl.hwx
+        buildPhase: resources
+      - path: TendiesMaker/kexploit/leak23.hwx
+        buildPhase: resources
+    dependencies:
+      - sdk: FileProvider.framework
+      - sdk: Vision.framework
+      - sdk: CoreML.framework
+      - sdk: IOKit.framework
+      - sdk: libz.tbd
+      - sdk: libcompression.tbd
+    postBuildScripts:
+      - name: "Embed Lara dylibs (device only)"
+        basedOnDependencyAnalysis: false
+        showEnvVars: false
+        shell: /bin/bash
+        script: |
+          set -euo pipefail
+          if [ "${PLATFORM_NAME:-}" != "iphoneos" ]; then
+            echo "Lara dylibs: skipping device-only embed for ${PLATFORM_NAME:-unknown}"
+            exit 0
+          fi
+          src="${SRCROOT}/TendiesMaker/lib"
+          dst="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+          mkdir -p "$dst"
+          for lib in libxpf.dylib libgrabkernel2.dylib; do
+            if [ ! -f "$src/$lib" ]; then
+              echo "error: missing $src/$lib" >&2
+              exit 1
+            fi
+            cp -f "$src/$lib" "$dst/$lib"
+            chmod 755 "$dst/$lib"
+          done
+          sign_identity="${EXPANDED_CODE_SIGN_IDENTITY:-}"
+          if [ -z "$sign_identity" ]; then
+            sign_identity="-"
+          fi
+          for lib in libxpf.dylib libgrabkernel2.dylib; do
+            /usr/bin/codesign --force --sign "$sign_identity" --timestamp=none "$dst/$lib"
+          done
+    info:
+      path: TendiesMaker/Info.plist
+      properties:
+        CFBundleDisplayName: PocketForge
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSPhotoLibraryUsageDescription: "Нужен доступ к фото, чтобы выбрать картинку для обоев или тему экрана код-пароля."
+        NSPhotoLibraryAddUsageDescription: "Нужен доступ, чтобы сохранить готовые обои Tendies в галерею."
+        NSMotionUsageDescription: "Наклон и встряхивание телефона двигают питомца."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tendiesmaker.app
+        CODE_SIGN_ENTITLEMENTS: TendiesMaker/TendiesMaker.entitlements
+        MARKETING_VERSION: "2.8.5"
+        CURRENT_PROJECT_VERSION: "41"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        # Lara's prebuilt dylibs contain only iOS device slices (arm64/arm64e).
+        # Link/embed them for device builds only; the simulator target compiles
+        # the simulator-safe LaraBridge stub and never loads these dylibs.
+        "OTHER_LDFLAGS[sdk=iphoneos*]":
+          - "$(inherited)"
+          - "-lxpf"
+          - "-lgrabkernel2"
+        "OTHER_LDFLAGS[sdk=iphonesimulator*]":
+          - "$(inherited)"
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/TendiesMaker/lib"
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/TendiesMaker/lib"
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+        SWIFT_OBJC_BRIDGING_HEADER: TendiesMaker/TendiesMaker-Bridging-Header.h
+        CLANG_ENABLE_MODULES: "YES"
+        CLANG_ENABLE_OBJC_ARC: "YES"
+        GCC_C_LANGUAGE_STANDARD: gnu17
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/TendiesMaker"
+          - "$(PROJECT_DIR)/TendiesMaker/headers"
+          - "$(PROJECT_DIR)/TendiesMaker/kexploit"
+          - "$(PROJECT_DIR)/TendiesMaker/kexploit/pe"
+          - "$(PROJECT_DIR)/TendiesMaker/kexploit/TaskRop"
+          - "$(PROJECT_DIR)/TendiesMaker/lib/choma"
+        # kexploit/*.m use iOS-only kernel APIs and are intentionally excluded
+        # from simulator compilation. LaraBridge.m supplies simulator stubs.
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]":
+          - krw_bridge.m
+          - libkrw.m
+          - decrypt.m
+          - offsets.m
+          - offsets_profile.m
+          - ota.m
+          - persistence.m
+          - rctest.m
+          - screentime.m
+          - utils.m
+          - apfs.m
+          - rc.m
+          - sbx.m
+          - vfs.m
+          - vnode.m
+          - exc.m
+          - findcachedataoff.m
+          - pac.m
+          - RemoteCall.m
+          - thread.m
+          - vm.m
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        DEVELOPMENT_TEAM: ""
+  TendiesMakerTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: TendiesMakerTests
+    dependencies:
+      - target: TendiesMaker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tendiesmaker.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+schemes:
+  TendiesMaker:
+    build:
+      targets:
+        TendiesMaker: all
+    test:
+      targets:
+        - TendiesMakerTests

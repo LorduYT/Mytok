@@ -1,23 +1,92 @@
+# yaml-language-server: $schema=https://codemagic.io/codemagic-schema.json
 workflows:
-  build-ipa:
-    name: STARTOK 10.0 — XCODE IPA
+  tendies-maker-unsigned:
+    name: "PocketForge - build and test unsigned IPA"
+    max_build_duration: 60
     instance_type: mac_mini_m2
-    max_build_duration: 30
     environment:
       xcode: latest
     scripts:
-      - name: 1. Restore bundled TikTok IPA
-        script: python3 scripts/restore_input.py
-      - name: 2. Compile and link interface module
-        script: python3 scripts/run_build.py
-      - name: 3. Create Mytok-unsigned.ipa
-        script: python3 scripts/package_ipa.py --ipa build/base.ipa --output build/Mytok-unsigned.ipa
-      - name: 4. Confirm final IPA artifact exists
-        script: python3 scripts/confirm_ipa.py
+      - name: "Check repository layout"
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "${CM_BUILD_DIR:-.}"
+          for required in project.yml scripts/check-resources.py scripts/test-ios.sh; do
+            if [ ! -f "$required" ]; then
+              echo "Missing $required in repository root. Upload the CONTENTS of TendiesMaker from the source archive, not the ZIP or an extra enclosing folder."
+              exit 1
+            fi
+          done
+          test -d TendiesMaker
+          mkdir -p build
+          xcodebuild -version
+      - name: "Install XcodeGen"
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+      - name: "Generate project and verify resources"
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          xcodegen generate
+          python3 scripts/check-resources.py
+          python3 scripts/check-v41.py
+      - name: "Build for iOS Simulator"
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p build
+          if xcodebuild \
+            -project TendiesMaker.xcodeproj \
+            -scheme TendiesMaker \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            -derivedDataPath build/Simulator \
+            build 2>&1 | tee build/simulator-build.log; then
+            echo "Simulator build succeeded."
+          else
+            build_status=$?
+            echo "--- Compiler diagnostics from full log ---"
+            grep -n -A 7 -B 2 -E 'error:|fatal error:|Undefined symbols|BUILD FAILED' build/simulator-build.log | tail -n 42 || true
+            echo "Full log: build/simulator-build.log"
+            exit "$build_status"
+          fi
+      - name: "Run regression tests"
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          bash scripts/test-ios.sh
+      - name: "Build unsigned app for device"
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          xcodebuild \
+            -project TendiesMaker.xcodeproj \
+            -scheme TendiesMaker \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64 \
+            -derivedDataPath build \
+            build 2>&1 | tee build/device-build.log
+      - name: "Package unsigned IPA"
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          test -d "build/Build/Products/Release-iphoneos/TendiesMaker.app"
+          mkdir -p Payload
+          cp -R "build/Build/Products/Release-iphoneos/TendiesMaker.app" Payload/
+          zip -r TendiesMaker-unsigned.ipa Payload
+          unzip -t TendiesMaker-unsigned.ipa
     artifacts:
-      - build/Mytok-unsigned.ipa
-      - build/Mytok-unsigned.json
-      - build/GorillaGlass.dylib
-      - build/build-diagnostic.txt
-      - build/build-diagnostic.json
-      - build/module-signing-report.txt
+      - "TendiesMaker-unsigned.ipa"
+      - "build/TestResults-*.xcresult"
+      - "build/*.log"

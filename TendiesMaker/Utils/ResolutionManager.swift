@@ -1,0 +1,530 @@
+// Ported from swiss-knife (https://github.com/werpon2k16/swiss-knife, AGPL-3.0),
+// Features/Resolution/ResolutionManager.swift + Core/System/Respring.swift.
+// Adapted for TendiesMaker: Russian strings inline, hotd0g start is handled by
+// the caller, jailbreak/root mode is not included, and the display stack crash
+// helpers live in Hotd0gShim.m instead of Swift/posix_spawn.
+//
+// Screen resolution override ("Custom Display") for the hotd0g engine.
+// Writes canvas_width / canvas_height to
+// /private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist
+// and restarts the display stack so SpringBoard picks the new canvas size.
+//
+// v27: the full original plist is backed up before the first write, and
+// "Вернуть всё как было" restores those exact bytes instead of only deleting
+// the override plist. A deletion alone could leave the cached canvas size in
+// cfprefsd, and the previously synthesized width/height backup could record an
+// already-overridden size, which made the old restore appear to do nothing.
+import Foundation
+import Darwin
+#if canImport(UIKit)
+import UIKit
+#endif
+
+struct ResolutionSize: Equatable {
+    static let widthRange = 320...4096
+    static let heightRange = 480...4096
+
+    let width: Int
+    let height: Int
+
+    var isValid: Bool {
+        Self.widthRange.contains(width) && Self.heightRange.contains(height)
+    }
+
+    var label: String {
+        "\(width) × \(height)"
+    }
+}
+
+/// Built-in display presets (pixel sizes of common iPhones, portrait).
+struct DisplayPreset: Identifiable, Hashable {
+    let name: String
+    let width: Int
+    let height: Int
+
+    var id: String { "\(width)x\(height)" }
+    var label: String { "\(width) × \(height)" }
+
+    static let catalog: [DisplayPreset] = [
+        DisplayPreset(name: "iPhone SE", width: 750, height: 1334),
+        DisplayPreset(name: "iPhone XR / 11", width: 828, height: 1792),
+        DisplayPreset(name: "iPhone 12 / 13 mini", width: 1080, height: 2340),
+        DisplayPreset(name: "iPhone X / XS / 11 Pro", width: 1125, height: 2436),
+        DisplayPreset(name: "iPhone 12 / 13 / 14", width: 1170, height: 2532),
+        DisplayPreset(name: "iPhone 14 Pro / 15 / 15 Pro / 16", width: 1179, height: 2556),
+        DisplayPreset(name: "iPhone 16 Pro / 17 / 17 Pro", width: 1206, height: 2622),
+        DisplayPreset(name: "iPhone 8 Plus", width: 1242, height: 2208),
+        DisplayPreset(name: "iPhone XS Max / 11 Pro Max", width: 1242, height: 2688),
+        DisplayPreset(name: "iPhone 14 Plus", width: 1284, height: 2778),
+        DisplayPreset(name: "iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus", width: 1290, height: 2796),
+        DisplayPreset(name: "iPhone 16 Pro Max / 17 Pro Max", width: 1320, height: 2868)
+    ].sorted { lhs, rhs in
+        let lhsPixels = lhs.width * lhs.height
+        let rhsPixels = rhs.width * rhs.height
+        if lhsPixels != rhsPixels { return lhsPixels < rhsPixels }
+        if lhs.width != rhs.width { return lhs.width < rhs.width }
+        return lhs.height < rhs.height
+    }
+}
+
+/// What the first write saw on disk. Kept next to the original plist bytes so
+/// restore can be repeated safely even after the app is relaunched.
+struct ResolutionManifest: Codable {
+    var originalExisted = false
+    /// Size that was in the system plist before the first override (if any).
+    var originalWidth: Int?
+    var originalHeight: Int?
+    /// Native UIScreen size reported when the override was applied.
+    var nativeWidth: Int?
+    var nativeHeight: Int?
+    var appliedWidth: Int?
+    var appliedHeight: Int?
+    var lastApplied: Date?
+    var osVersion: String?
+    var device: String?
+
+    var isApplied: Bool { appliedWidth != nil && appliedHeight != nil }
+
+    var appliedSize: ResolutionSize? {
+        guard let appliedWidth, let appliedHeight else { return nil }
+        return ResolutionSize(width: appliedWidth, height: appliedHeight)
+    }
+}
+
+enum ResolutionManagerError: LocalizedError {
+    case engineNotStarted
+    case invalidBounds
+    case verificationFailed
+    case invalidPlist(String)
+    case ioFailed(String, String)
+    case restoreFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .engineNotStarted:
+            return "Движок hotd0g не запущен. Открой экран код-пароля и нажми «Применить код-пароль» один раз, затем повтори."
+        case .invalidBounds:
+            return "Разрешение вне безопасных границ (ширина 320–4096 px, высота 480–4096 px)."
+        case .verificationFailed:
+            return "Переопределение разрешения не удалось подтвердить после записи."
+        case .invalidPlist(let path):
+            return "Не удалось декодировать список свойств по пути «\(path)»."
+        case .ioFailed(let path, let reason):
+            return "Ошибка ввода-вывода для «\(path)»: \(reason)"
+        case .restoreFailed(let reason):
+            return "Не удалось вернуть оригинальное разрешение: \(reason). Резервная копия сохранена — повтори восстановление."
+        }
+    }
+}
+
+final class ResolutionManager {
+    static let shared = ResolutionManager()
+
+    static let domain = "com.apple.iokit.IOMobileGraphicsFamily"
+    static let prefsDirectory = "/private/var/mobile/Library/Preferences"
+    static let prefsPlistName = "com.apple.iokit.IOMobileGraphicsFamily.plist"
+    static let backupPlistName = "com.apple.iokit.IOMobileGraphicsFamily.native.plist"
+    static let widthKey = "canvas_width"
+    static let heightKey = "canvas_height"
+
+    static let originalBackupName = "com.apple.iokit.IOMobileGraphicsFamily.plist.original"
+    static let manifestName = "manifest.json"
+
+    private let lock = NSRecursiveLock()
+
+    // MARK: - Engine availability
+
+    static var isReady: Bool {
+        Hotd0gEngine.isReady
+    }
+
+    // MARK: - Local storage (app container)
+
+    private var toolsDirectoryURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return base.appendingPathComponent("TendiesTools/CustomDisplay", isDirectory: true)
+    }
+
+    var originalBackupURL: URL {
+        toolsDirectoryURL.appendingPathComponent(Self.originalBackupName)
+    }
+
+    private var manifestURL: URL {
+        toolsDirectoryURL.appendingPathComponent(Self.manifestName)
+    }
+
+    // MARK: - Manifest
+
+    func manifest() -> ResolutionManifest {
+        guard let data = try? Data(contentsOf: manifestURL),
+              let manifest = try? JSONDecoder().decode(ResolutionManifest.self, from: data) else {
+            return ResolutionManifest()
+        }
+        return manifest
+    }
+
+    private func saveManifest(_ manifest: ResolutionManifest) {
+        do {
+            try FileManager.default.createDirectory(at: toolsDirectoryURL, withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
+        } catch {
+            // Manifest is diagnostic only; the original backup is the source of truth.
+        }
+    }
+
+    var hasOriginalBackup: Bool {
+        FileManager.default.fileExists(atPath: originalBackupURL.path)
+    }
+
+    /// Size that was on disk before the first override, if the backup is readable.
+    func originalSize() -> ResolutionSize? {
+        guard let data = try? Data(contentsOf: originalBackupURL),
+              let dict = try? plistDictionary(data),
+              let width = (dict[Self.widthKey] as? NSNumber)?.intValue,
+              let height = (dict[Self.heightKey] as? NSNumber)?.intValue else {
+            let manifest = manifest()
+            guard let width = manifest.originalWidth, let height = manifest.originalHeight else { return nil }
+            return ResolutionSize(width: width, height: height)
+        }
+        return ResolutionSize(width: width, height: height)
+    }
+
+    // MARK: - Reading
+
+    /// Returns the currently written override, or nil when the system uses its
+    /// native canvas size.
+    func currentOverride() throws -> ResolutionSize? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        return try withPreferencesAccess(requireWritable: false) { prefsDir in
+            let plistPath = (prefsDir as NSString).appendingPathComponent(Self.prefsPlistName)
+            return try readSize(at: plistPath)
+        }
+    }
+
+    // MARK: - Writing
+
+    func setResolution(
+        width: Int,
+        height: Int,
+        nativeWidth: Int,
+        nativeHeight: Int,
+        onLog: (String) -> Void = { _ in }
+    ) throws {
+        let size = ResolutionSize(width: width, height: height)
+        guard size.isValid else {
+            throw ResolutionManagerError.invalidBounds
+        }
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard Self.isReady else {
+            throw ResolutionManagerError.engineNotStarted
+        }
+
+        var capturedOriginal: Data?
+        var originalExisted = false
+
+        try withPreferencesAccess(requireWritable: true) { prefsDir in
+            let fm = FileManager.default
+            let plistPath = (prefsDir as NSString).appendingPathComponent(Self.prefsPlistName)
+
+            // 1. Snapshot the complete original file before the first write.
+            //    A synthesized width/height pair was not enough: UIScreen can
+            //    already report the overridden canvas, so the old restore wrote
+            //    the wrong "native" size back.
+            if !fm.fileExists(atPath: originalBackupURL.path) {
+                try fm.createDirectory(at: toolsDirectoryURL, withIntermediateDirectories: true)
+                if let current = try? Data(contentsOf: URL(fileURLWithPath: plistPath)), !current.isEmpty {
+                    originalExisted = true
+                    capturedOriginal = current
+                    do {
+                        try current.write(to: originalBackupURL, options: .atomic)
+                    } catch {
+                        throw ResolutionManagerError.ioFailed(originalBackupURL.path, error.localizedDescription)
+                    }
+                    onLog("Оригинальный plist сохранён целиком (\(current.count) байт).")
+                } else {
+                    originalExisted = false
+                    // Empty file marks "there was no file"; restore deletes it.
+                    do {
+                        try Data().write(to: originalBackupURL, options: .atomic)
+                    } catch {
+                        throw ResolutionManagerError.ioFailed(originalBackupURL.path, error.localizedDescription)
+                    }
+                    onLog("Оригинального plist не было — при восстановлении он будет удалён.")
+                }
+            } else if let data = try? Data(contentsOf: originalBackupURL) {
+                originalExisted = !data.isEmpty
+                capturedOriginal = data.isEmpty ? nil : data
+            }
+
+            // 2. Preserve every other key of the domain plist, only replace the canvas.
+            var dict = (try? Data(contentsOf: URL(fileURLWithPath: plistPath)))
+                .flatMap { try? plistDictionary($0) } ?? [:]
+            dict[Self.widthKey] = width
+            dict[Self.heightKey] = height
+
+            let data: Data
+            do {
+                data = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+            } catch {
+                throw ResolutionManagerError.ioFailed(plistPath, error.localizedDescription)
+            }
+
+            do {
+                try data.write(to: URL(fileURLWithPath: plistPath), options: .atomic)
+            } catch {
+                do {
+                    try data.write(to: URL(fileURLWithPath: plistPath), options: [])
+                } catch {
+                    throw ResolutionManagerError.ioFailed(plistPath, error.localizedDescription)
+                }
+            }
+
+            guard let saved = try? readSize(at: plistPath), saved == size else {
+                throw ResolutionManagerError.verificationFailed
+            }
+            onLog("Записано: \(size.label) px (оригинал сохранён).")
+        }
+
+        var manifest = manifest()
+        manifest.originalExisted = originalExisted || manifest.originalExisted
+        if manifest.originalWidth == nil, let capturedOriginal,
+           let dict = try? plistDictionary(capturedOriginal),
+           let width = (dict[Self.widthKey] as? NSNumber)?.intValue,
+           let height = (dict[Self.heightKey] as? NSNumber)?.intValue {
+            manifest.originalWidth = width
+            manifest.originalHeight = height
+        }
+        manifest.nativeWidth = nativeWidth
+        manifest.nativeHeight = nativeHeight
+        manifest.appliedWidth = size.width
+        manifest.appliedHeight = size.height
+        manifest.lastApplied = Date()
+        manifest.osVersion = ProcessInfo.processInfo.operatingSystemVersionString
+        manifest.device = ResolutionManager.deviceIdentifier()
+        saveManifest(manifest)
+
+        _ = Self.updatePreferencesCache(width: width, height: height)
+        Self.flushPreferencesCache(onLog: onLog)
+        onLog("Сохранено: \(size.label) px.")
+    }
+
+    // MARK: - Restoring
+
+    /// Restores the exact original plist bytes captured before the first write.
+    /// When there was no plist, removes the override file. The original backup
+    /// is deliberately kept, so the restore can be repeated if something goes
+    /// wrong while SpringBoard reloads the display.
+    func restoreOriginal(onLog: (String) -> Void = { _ in }) throws {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard Self.isReady else {
+            throw ResolutionManagerError.engineNotStarted
+        }
+
+        let fm = FileManager.default
+        var manifest = manifest()
+        let backupData: Data? = try? Data(contentsOf: originalBackupURL)
+        let hasBackup = backupData != nil
+        let originalBytes = (backupData?.isEmpty == false) ? backupData : nil
+
+        do {
+            try withPreferencesAccess(requireWritable: true) { prefsDir in
+                let plistPath = (prefsDir as NSString).appendingPathComponent(Self.prefsPlistName)
+                let legacyBackup = (prefsDir as NSString).appendingPathComponent(Self.backupPlistName)
+
+                if let originalBytes {
+                    // Validate before touching the live file.
+                    guard (try? plistDictionary(originalBytes)) != nil else {
+                        throw ResolutionManagerError.invalidPlist(originalBackupURL.path)
+                    }
+                    do {
+                        try originalBytes.write(to: URL(fileURLWithPath: plistPath), options: .atomic)
+                    } catch {
+                        try? originalBytes.write(to: URL(fileURLWithPath: plistPath), options: [])
+                    }
+                    guard let restored = try? Data(contentsOf: URL(fileURLWithPath: plistPath)),
+                          restored == originalBytes else {
+                        throw ResolutionManagerError.restoreFailed("записанный plist не совпал с резервной копией")
+                    }
+                    onLog("Оригинальный plist восстановлен из резервной копии (\(originalBytes.count) байт).")
+                } else if hasBackup {
+                    // The domain plist did not exist before the override.
+                    if fm.fileExists(atPath: plistPath) {
+                        try fm.removeItem(atPath: plistPath)
+                    }
+                    guard !fm.fileExists(atPath: plistPath) else {
+                        throw ResolutionManagerError.restoreFailed("plist не удалён")
+                    }
+                    onLog("Пользовательский plist удалён — система вернётся к нативному размеру.")
+                } else {
+                    // No backup (e.g. installed before v27). Fall back to deleting
+                    // the override; native canvas is what iOS uses without the key.
+                    if fm.fileExists(atPath: plistPath) {
+                        try fm.removeItem(atPath: plistPath)
+                    }
+                    guard !fm.fileExists(atPath: plistPath) else {
+                        throw ResolutionManagerError.restoreFailed("plist не удалён")
+                    }
+                    onLog("Резервной копии нет: удалён только файл переопределения.")
+                }
+
+                if fm.fileExists(atPath: legacyBackup) {
+                    try? fm.removeItem(atPath: legacyBackup)
+                }
+            }
+        } catch let error as ResolutionManagerError {
+            throw error
+        } catch {
+            throw ResolutionManagerError.restoreFailed(error.localizedDescription)
+        }
+
+        manifest.appliedWidth = nil
+        manifest.appliedHeight = nil
+        manifest.lastApplied = Date()
+        saveManifest(manifest)
+
+        _ = Self.updatePreferencesCache(width: nil, height: nil)
+        Self.flushPreferencesCache(onLog: onLog)
+        onLog("Кэш настроек разрешения сброшен.")
+    }
+
+    /// Kept for compatibility with earlier call sites; now delegates to the
+    /// byte-exact restore above.
+    func resetResolution(onLog: (String) -> Void = { _ in }) throws {
+        try restoreOriginal(onLog: onLog)
+    }
+
+    // MARK: - Applying
+
+    /// Flushes preferences, crashes the display/backboard XPC services and
+    /// terminates SpringBoard so the system reloads the canvas size.
+    static func applyDisplayStack(onLog: (String) -> Void = { _ in }) {
+        flushPreferencesCache(onLog: onLog)
+        usleep(200_000)
+
+        let displayServices = [
+            "com.apple.backboard.hid.services",
+            "com.apple.backboard.hid-services.xpc",
+            "com.apple.backboard.display.services",
+            "com.apple.iohideventsystem",
+            "com.apple.backboard.TouchDeliveryPolicyServer"
+        ]
+        for service in displayServices {
+            crashService(service, onLog: onLog)
+        }
+        usleep(400_000)
+
+        killProcess("SpringBoard", signal: "-9", onLog: onLog)
+        onLog("Системные службы дисплея перезапущены.")
+    }
+
+    static func flushPreferencesCache(onLog: (String) -> Void = { _ in }) {
+        let services = [
+            "com.apple.cfprefsd.daemon",
+            "com.apple.cfprefsd.agent",
+            "com.apple.cfprefsd.xpc.daemon",
+            "com.apple.cfprefsd.xpc.agent"
+        ]
+        for service in services {
+            crashService(service, onLog: onLog)
+        }
+
+        killProcess("cfprefsd", signal: "-9", onLog: onLog)
+        usleep(800_000)
+    }
+
+    /// Tool-only respring request. A sandboxed app cannot rely on killall being installed
+    /// or permitted; display resolution keeps its separate existing applyDisplayStack path.
+    static func restartSpringBoard(onLog: (String) -> Void = { _ in }) {
+        onLog("Запрошен respring через окно приложения (без зависимости от killall).")
+        Task { @MainActor in ToolRespringService.shared.request() }
+    }
+
+    // MARK: - CFPreferences
+
+    @discardableResult
+    private static func updatePreferencesCache(width: Int?, height: Int?) -> Bool {
+        let widthValue: CFPropertyList? = width.map { NSNumber(value: $0) }
+        let heightValue: CFPropertyList? = height.map { NSNumber(value: $0) }
+
+        CFPreferencesSetValue(widthKey as CFString, widthValue, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSetValue(heightKey as CFString, heightValue, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+
+        return CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+
+    // MARK: - File access
+
+    private func withPreferencesAccess<T>(requireWritable: Bool, _ body: (String) throws -> T) throws -> T {
+        guard Hotd0gEngine.isReady else {
+            throw ResolutionManagerError.engineNotStarted
+        }
+        return try Hotd0gEngine.withAccess(
+            path: Self.prefsDirectory,
+            createDir: true,
+            requireWritable: requireWritable
+        ) { accessibleDir in
+            try body(accessibleDir)
+        }
+    }
+
+    private func plistDictionary(_ data: Data) throws -> [String: Any] {
+        let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+        guard let dict = object as? [String: Any] else {
+            throw ResolutionManagerError.invalidPlist("plist не является словарём")
+        }
+        return dict
+    }
+
+    private func readSize(at path: String) throws -> ResolutionSize? {
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        guard let dict = try? plistDictionary(data),
+              let width = (dict[Self.widthKey] as? NSNumber)?.intValue,
+              let height = (dict[Self.heightKey] as? NSNumber)?.intValue else {
+            return nil
+        }
+        return ResolutionSize(width: width, height: height)
+    }
+
+    private static func deviceIdentifier() -> String {
+        #if canImport(UIKit)
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let machine = withUnsafePointer(to: &systemInfo.machine) {
+            $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
+        }
+        return "\(machine) / iOS \(UIDevice.current.systemVersion)"
+        #else
+        return ProcessInfo.processInfo.operatingSystemVersionString
+        #endif
+    }
+
+    // MARK: - System services
+
+    private static func crashService(_ name: String, onLog: (String) -> Void) {
+        name.withCString { pointer in
+            hd_xpc_crash_service(pointer)
+        }
+        onLog("XPC: сброшена служба \(name).")
+    }
+
+    private static func killProcess(_ name: String, signal: String, onLog: (String) -> Void) {
+        name.withCString { namePointer in
+            signal.withCString { signalPointer in
+                hd_kill_process(namePointer, signalPointer)
+            }
+        }
+        onLog("Процесс \(name) получил сигнал \(signal).")
+    }
+}
